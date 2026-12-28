@@ -9,7 +9,10 @@ async function run(){
   p.on('pageerror',e=>errors.push(e.message))
   p.on('dialog',d=>d.accept())
   await p.goto(require('url').pathToFileURL(require('path').resolve('index.html')).href+'#workspace')
-  const click=id=>p.click('#'+id)
+  // Worker-backed actions finish after the browser dispatches the input event.
+  const ready=()=>p.waitForFunction(()=>!document.getElementById('loaded').inert)
+  const click=async id=>{await p.click('#'+id);await ready()}
+  const shortcut=async keys=>{await p.keyboard.press(keys);await ready()}
   const load=async(name,text)=>{
    await p.setInputFiles('#file',{name,mimeType:'text/csv',buffer:Buffer.from(text)})
    await p.waitForSelector('#filename:text("'+name+'")')
@@ -27,9 +30,9 @@ async function run(){
   await add('title','City')
   await click('compare')
   assert.deepEqual(await diff(),['2','Row removed','001 · Paris · 24','Removed','3','City','dhaka','Dhaka'])
-  await p.keyboard.press('Control+z')
+  await shortcut('Control+z')
   assert.equal((await diff()).length,4)
-  await p.keyboard.press('Control+y')
+  await shortcut('Control+y')
   assert.equal((await diff()).length,8)
   await add('rename','City','Place')
   await add('delete','Age')
@@ -42,6 +45,7 @@ async function run(){
   await book.xlsx.load(require('fs').readFileSync(await (await dl).path()))
   assert.equal(book.worksheets[0].getCell('B3').value,'Dhaka')
   await p.locator('.step button').first().click()
+  await ready()
   assert.equal(await p.locator('.step').count(),3)
   await click('undo')
   assert.equal(await p.locator('.step').count(),4)
@@ -58,7 +62,7 @@ async function run(){
   assert.equal((await diff())[0],'51')
   await click('undo')
   assert.equal((await diff()).length,0)
-  await p.keyboard.press('Control+Shift+z')
+  await shortcut('Control+Shift+z')
   assert.equal((await diff()).length,200)
   await p.setViewportSize({width:375,height:812})
   await click('theme')
