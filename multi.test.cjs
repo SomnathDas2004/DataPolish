@@ -12,7 +12,8 @@ async function run(){
   await p.goto(require('url').pathToFileURL(require('path').resolve('index.html')).href+'#workspace')
   const buffer=Buffer.from('Order ID,City,Order Status,State,A,B\nord001,new YORK,in PROGRESS,NEW jersey,5,80\nord002,mumbai,shipped,maharashtra,,\nord003,delhi,DELIVERED,DELHI,15,90')
   await p.setInputFiles('#file',{name:'orders.csv',mimeType:'text/csv',buffer})
-  const click=id=>p.click('#'+id)
+  const ready=()=>p.waitForFunction(()=>!document.getElementById('loaded').inert)
+  const click=async id=>{await p.click('#'+id);await ready()}
   const cells=()=>p.locator('#grid tr:nth-child(2) td').allTextContents()
   const apply=async op=>{await p.selectOption('#operation',op);await click('add')}
   await click('pickColumns')
@@ -47,6 +48,7 @@ async function run(){
   await book.xlsx.load(require('fs').readFileSync(await (await dl).path()))
   assert.deepEqual(book.worksheets[0].getRow(2).values.slice(1),expected)
   await p.click('.step button')
+  await ready()
   assert.deepEqual((await cells()).slice(1,4),['new YORK','in PROGRESS','NEW jersey'])
   await p.setViewportSize({width:375,height:812})
   await click('theme')
@@ -62,6 +64,7 @@ async function run(){
   await apply('delete')
   assert.equal(await p.locator('#grid th').count(),4)
   await p.locator('.step button').last().click()
+  await ready()
   assert.equal(await p.locator('#grid th').count(),6)
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.deepEqual(errors,[])
