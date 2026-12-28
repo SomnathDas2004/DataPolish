@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DataPolish — Clean data. Clear decisions.</title>
+<link rel="icon" href="datapolish.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header><a class="brand" href="#home">
+<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="currentColor">
+  <path d="M12 2c1.1 6 2.3 7.3 8 8-5.7 1-7 2.2-8 8-1-5.8-2.3-7-8-8 5.7-.7 7-2 8-8Z"/>
+  <path d="M18 17c2-2 4-2 6-1l3 1L38 4a4.6 4.6 0 0 1 6.5 6.5L31 21l1 3c1 2 1 4-1 6Z"/>
+  <path d="m16.5 18.5 13 13-3 3-13-13Z" opacity=".65"/>
+  <path d="M12 23c-3 3-2 11-10 15 5 3 10 4 15 2l-3 3c5-.2 9-3 11-7L12 23Z"/>
+  <rect x="28" y="38" width="7" height="6" rx="1.4" opacity=".6"/>
+  <rect x="37" y="38" width="7" height="6" rx="1.4"/>
+  <rect x="37" y="30" width="7" height="6" rx="1.4" opacity=".6"/>
+</svg>DataPolish</a>
+<nav><a href="#features">Features</a><a href="#guide">How it works</a><a href="#docs">Docs</a></nav>
+<button id="theme" aria-label="Switch theme">☾</button><a class="btn" href="#workspace" id="openApp">Open workspace ↗</a></header>
+<main id="home">
+<h1>Clean data. <span>Clear decisions.</span></h1>
+<p>Clean Excel and CSV files, preview every change, and export a formatted table.</p>
+<div class="actions"><a href="#workspace" class="btn">Start cleaning →</a><button id="demo">▷ &nbsp; Try demo</button></div>
+<div class="wave"><article id="features">
+<div class="bar"><strong>▤ &nbsp; Customers.xlsx</strong><button id="resetDemo">↻ Reset demo</button></div>
+<div class="compare"><div><b>Original</b><div id="before"></div></div><span>→</span><div><b>Cleaned</b><div id="after"></div></div></div>
+<small>Title case &nbsp; · &nbsp; Fill missing ages with median</small>
+</article></div>
+<section id="guide"><h2>How it works</h2><p>1. Import a file &nbsp; → &nbsp; 2. Choose cleaning steps &nbsp; → &nbsp; 3. Review and export</p><a href="#docs">Read the guide →</a></section>
+</main>
+<main hidden id="workspace">
+<section id="empty"><h2>Import your dataset</h2><p>Your data stays in this browser tab.</p>
+<article id="drop"><h2>⇧</h2><h3>Drag and drop your file here</h3><button class="btn" id="browse">Browse files</button><p>CSV or Excel (.xlsx) · First row as headers</p></article>
+<button id="sample">Try sample data →</button></section>
+<input id="file" type="file" accept=".csv,.xlsx" hidden>
+<div id="job" hidden role="status"><progress></progress> <span id="jobText"></span> <button id="stopJob">Cancel</button></div>
+<p id="statusMsg" role="status"></p>
+<section id="loaded" hidden><div class="bar"><strong id="filename"></strong><button id="replace">↑ Import</button><button id="exportCSV">CSV ↓</button><button id="exportBtn" class="btn">Export Excel ↓</button></div>
+<div class="bar"><div class="columnChoice"><select id="column" aria-label="Column"></select><button id="pickColumns" aria-haspopup="dialog">Select multiple</button><button id="clearSelection" hidden aria-label="Clear selected columns" title="Clear selected columns">×</button></div><select id="operation" aria-label="Cleaning method"></select>
+<input id="find" hidden placeholder="Find exact text" aria-label="Find text">
+<input id="arg" hidden aria-label="Value">
+<select id="valueType" hidden aria-label="Replacement type"><option value="auto">Auto detect</option><option value="number">Number</option><option value="text">Text</option><option value="date">Date</option></select>
+<input id="marker" hidden aria-label="Also treat this exact text as blank" placeholder="Optional: N/A" title="Also treat this exact text as blank, e.g. NULL or N/A">
+<label class="dateField" hidden><select id="outputDate" aria-label="Date format"><option value="YMD">YYYY-MM-DD</option><option value="DMY">DD/MM/YYYY</option><option value="MDY">MM/DD/YYYY</option><option value="named">DD-MMM-YYYY</option></select></label>
+<button class="btn" id="add">+ Add step</button>
+<div class="history"><button id="undo" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>↶</button><button id="redo" aria-label="Redo" title="Redo (Ctrl+Y)" disabled>↷</button></div>
+<button id="autoClean" aria-haspopup="dialog">✦ Auto Clean</button><button id="insights">Insights</button></div>
+<dialog id="autoDialog" aria-labelledby="autoTitle">
+ <h3 id="autoTitle">✦ Auto Clean</h3>
+ <small id="autoIntro"></small>
+ <form id="autoForm"><div id="suggestions"></div>
+ <div class="bar"><button type="button" id="autoCancel">Cancel</button><button class="btn" id="autoApply">Apply selected</button></div></form>
+</dialog>
+<dialog id="dateChoice" aria-labelledby="dateQuestion">
+<form method="dialog"><h3 id="dateQuestion"></h3>
+<p>Use this order for ambiguous dates in this step.</p>
+<button value="DMY" id="dayFirst"></button>
+<button value="MDY" id="monthFirst"></button>
+<button value="cancel">Cancel</button></form></dialog>
+<div id="viewNotice" hidden><button id="clearView">Show all rows</button><span id="reviewLabel"></span> Cleaning and export use the full preview.</div>
+<dialog id="columnDialog" aria-labelledby="columnTitle">
+ <header><h3 id="columnTitle">Select columns</h3><button id="cancelColumns" aria-label="Cancel selection">×</button></header>
+ <div class="pickActions"><button id="allColumns">Select all</button><button id="clearColumns">Clear</button></div>
+ <div id="columnList"></div>
+ <div class="pickActions"><small id="pickedCount" aria-live="polite"></small><button class="btn" id="useColumns">Done</button></div>
+</dialog>
+<dialog id="drawer" aria-labelledby="drawerTitle">
+ <header><h3 id="drawerTitle">Data insights</h3><button id="dismiss" aria-label="Close">×</button></header>
+ <section id="report"></section>
+</dialog>
+<div class="layout"><div class="scroll" id="grid"></div><aside id="panel"><h3>Applied steps <button id="closeSteps" aria-label="Close steps">×</button></h3><div id="steps"></div></aside></div>
+<div class="bar"><small id="count" aria-live="polite"></small><div class="views"><button id="original">Original</button><button id="preview">Preview</button><button id="compare">Compare</button></div><button id="prev">← Previous</button><button id="next">Next →</button></div></section></main>
+<main hidden id="docs"><div class="topics"><input type="search" id="searchDocs" aria-label="Search documentation" placeholder="Search documentation"><div id="topics"></div></div><article><h2>Getting started</h2><h3>1. Import a table</h3><p>Choose a UTF-8 CSV or a single-sheet XLSX file with unique column headers. Use plain values. Formulas and workbook styling are not imported.</p>
+<h3>2. Add a step</h3><p>Select a column and a method, then choose Add step. All steps run in order on the cleaned preview. Trim whitespace removes outer spaces. Title case capitalizes each word. Remove duplicate rows checks all columns and keeps the first exact match.</p>
+<h3>Fill missing values</h3><p>For ages 24, blank and 30, the median is 27. Select Age and Fill missing with median to replace blanks. Literal text such as NULL stays unchanged.</p>
+<h3>Blank cells and custom fills</h3><p>Auto detect recognizes ordinary decimals, zero and YYYY-MM-DD dates. Codes like 007 stay text. Choose Text to preserve a literal value. Mean uses the arithmetic average. Mode uses the most frequent value, breaking ties by first appearance.</p>
+<h3>Forward and backward fill</h3><p>Forward fill copies the last available value down each selected column. Backward fill copies the next available value up from below. Blanks without a source stay blank. Check row order first.</p>
+<h3>Removing blanks</h3><p>Completely blank rows contain only empty cells or whitespace across the entire table. Remove rows with blanks drops rows with a gap in any selected column. Remove empty columns drops only fully blank selected columns. Use Select all to check every column.</p>
+<h3>Text and replacement</h3><p>Use lowercase, uppercase or title case for text. Find &amp; replace matches literal, case-sensitive text anywhere in the column. Leave the replacement empty to erase matches. Convert numbers to text first.</p>
+<h3>Dates, numbers and text</h3><p>Choose Convert to date, select the output format and click Add step. Mixed formats are recognized automatically. If a date could mean two things, choose its meaning for this step. Invalid dates stay unchanged and are listed in the step summary. Numbers use a decimal point. Keep IDs as text.</p>
+<h3>Select multiple columns</h3><p>Click Select multiple, check the columns you want, then choose Done. Pick a method and click Add step once. The selection stays active. Click the column count to change it or choose just one. Each column uses its own fill statistics. Remove rows with blanks checks for a blank in any selected column. Rename one column at a time. Duplicate removal always checks the whole row.</p>
+<h3>Undo, redo and compare</h3><p>Undo (Ctrl+Z) reverses adding or removing a step. Redo (Ctrl+Y or Ctrl+Shift+Z) restores it until you make a new change. Importing another file resets history. Compare shows differences from the original file, using data row numbers starting at 1 after the header. Export always saves the cleaned table.</p>
+<h3>Column changes</h3><p>Use unique names. Deleting a column hides it from the preview and export. Remove the step to restore it. Removing a step recalculates all later steps.</p>
+<h3>Auto Clean</h3><p>Review suggestions for the full cleaned preview. Counts are measured before applying, so overlapping changes may affect fewer rows. Exact duplicates keep the first copy. Fill values are optional and use automatic type detection. Date suggestions require a date column name and unambiguous values. Undo reverses the batch. Remove individual steps in Applied steps.</p>
+<h3>Read insights</h3><p>Compare the original file with the cleaned preview. Blank cells include whitespace. Extra duplicates count repeats after the first copy. Review blanks or duplicates to inspect matching rows. Choose Show all rows to return. Column details exclude blanks from numeric calculations.</p>
+<h3>3. Review and export</h3><p>Switch between Original and Preview. Remove a step with ×. Cleaning steps and Excel export use the full cleaned dataset, even if only a few rows are visible.</p><a class="btn" href="#workspace">Open workspace →</a></article></main>
+<script src="worker-source.js"></script><script src="cleaning.js"></script><script src="app.js"></script><script src="ui.js"></script><script src="explore.js"></script></body></html>
