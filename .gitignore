@@ -21,3 +21,23 @@ secrets*
 data/
 uploads/
 exports/
+
+# Local credentials and machine-specific configuration
+.ssh/
+.aws/
+*.pfx
+*.jks
+*.local
+*.local.*
+id_rsa*
+id_ed25519*
+*.kdbx
+
+# Browser test artifacts and temporary files
+playwright-report/
+test-results/
+coverage/
+*.tmp
+*.bak
+Thumbs.db
+.DS_Store
