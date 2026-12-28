@@ -8,10 +8,11 @@ async function run(){
   const errors=[]
   p.on('pageerror',e=>errors.push(e.message))
   p.on('dialog',d=>d.accept())
-  const click=id=>p.click('#'+id)
+  const ready=()=>p.waitForSelector('#job',{state:'hidden'})
+  const click=async id=>{await p.click('#'+id);await ready()}
   const operation=op=>p.selectOption('#operation',op)
   const apply=async op=>{await operation(op);await click('add')}
-  const undo=()=>p.locator('.step button').last().click()
+  const undo=async()=>{await p.locator('.step button').last().click();await ready()}
   const rows=()=>p.locator('#grid td:first-child').count()
   const row=i=>p.locator('#grid tr').nth(i).locator('td').allTextContents()
   async function pick(...names){

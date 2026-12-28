@@ -1,7 +1,7 @@
 // Runs in a dedicated worker. Only page-sized results cross the UI boundary.
 let raw,headers,current,clean,pending
 const progress=message=>postMessage({message})
-const keyFor=row=>JSON.stringify(row.map(v=>[typeof v,v]))
+const keyFor=exactKey
 const cache=new WeakMap()
 function duplicatesOf(rows){
  if(!cache.has(rows)){
@@ -17,6 +17,7 @@ function duplicatesOf(rows){
  return cache.get(rows)
 }
 function asNumber(v){
+ if(v instanceof Number)return +v
  if(blank(v)||v instanceof Date||typeof v==='boolean')return NaN
  const s=String(v).trim()
  return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(s)&&Number.isFinite(+s)?+s:NaN
@@ -32,6 +33,8 @@ function stats(rows,index){
   const values=rows.map(r=>r[index]).filter(v=>!blank(v))
   const unique=new Set(values.map(v=>typeof v+':'+display(v)))
   const data={'Nonblank':values.length,'Blank':rows.length-values.length,'Distinct nonblank':unique.size}
+  const candidates=values.filter(v=>marked(v,defaultMarkers)).length
+  if(candidates)data['Possible markers']=candidates
   const nums=values.map(asNumber)
   if(nums.length&&nums.every(Number.isFinite)){
    nums.sort((a,b)=>a-b)
@@ -123,20 +126,38 @@ async function parseExcel(f){
  sheet.eachRow({includeEmpty:true},row=>rows.push(Array.from({length:width},(_,i)=>{
  const cell=row.getCell(i+1),v=cell.value
  if(cell.isMerged||v&&typeof v==='object'&&!(v instanceof Date))throw Error('Use plain values without formulas, links or merged cells.')
+ if(typeof v==='number'&&cell.numFmt){
+  const fmt=cell.numFmt
+  if(/^0{2,}$/.test(fmt)&&Number.isSafeInteger(v)&&v>=0)return String(v).padStart(fmt.length,'0')
+  const symbol=fmt.match(currencyToken)?.[0]||''
+  if(symbol||fmt.includes('%'))return formatted(v,symbol,fmt.includes('%'))
+ }
+ if(v instanceof Date&&/h+:mm/i.test(cell.numFmt))dateTimes.add(v)
  return v
  })))
  if(!rows.length)throw Error('Empty sheet.')
  return [rows.shift(),rows]
 
 }
+function sameExcelValue(value,cell){
+ const actual=cell.value
+ if(value instanceof Date)return actual instanceof Date&&+value===+actual
+ if(value instanceof Number)return actual===+value&&(!value.percent||cell.numFmt.includes('%'))&&(!value.symbol||cell.numFmt.includes(value.symbol))
+ return (value??'')===(actual??'')
+}
 async function workbook(h,rows){
  if(rows.length>1048575||h.length>16384)throw Error('Exceeds Excel sheet limits. Use CSV export.')
  let book=new ExcelJS.Workbook();let sheet=book.addWorksheet('Cleaned Data',{views:[{state:'frozen',ySplit:1}]})
- sheet.addTable({name:'CleanedData',ref:'A1',columns:h.map(name=>({name,filterButton:true})),rows,style:{theme:'TableStyleMedium4',showRowStripes:true}})
+ sheet.addTable({name:'CleanedData',ref:'A1',columns:h.map(name=>({name,filterButton:true})),rows:rows.map(row=>row.map(v=>v instanceof Number?+v:v)),style:{theme:'TableStyleMedium4',showRowStripes:true}})
  sheet.eachRow(row=>row.eachCell(cell=>{
+  const n=rows[cell.row-2]?.[cell.col-1]
+  if(n instanceof Number){
+   const digits=n.places==null?'0.###############':'0'+(n.places?'.'+'0'.repeat(n.places):'')
+   cell.numFmt=(n.symbol?'"'+n.symbol+'"':'')+digits+(n.percent?'%':'')
+  }
   if(cell.value instanceof Date){
    const date=cell.value
-   cell.numFmt=excelDates[dateStyles.get(date)||'YMD']+(timePart(date)?' hh:mm:ss'+(date.getUTCMilliseconds()?'.000':''):'')
+   cell.numFmt=excelDates[dateStyles.get(date)||'YMD']+(timePart(date)||dateTimes.has(date)?' hh:mm:ss'+(date.getUTCMilliseconds()?'.000':''):'')
   }
  }))
  sheet.columns.forEach((col,i)=>col.width=Math.min(60,Math.max(16,h[i].length+6,...rows.slice(0,200).map(r=>String(r[i]).length+3))))
@@ -147,14 +168,25 @@ async function workbook(h,rows){
  const check=new ExcelJS.Workbook()
  await check.xlsx.load(bytes)
  const s=check.worksheets[0]
- if(s.rowCount!==rows.length+1||[h,...rows].some((r,i)=>r.some((v,j)=>String(v??'')!==String(s.getCell(i+1,j+1).value??''))))throw Error('Export verification failed. No file downloaded.')
+ if(s.rowCount!==rows.length+1||[h,...rows].some((r,i)=>r.some((v,j)=>!sameExcelValue(v,s.getCell(i+1,j+1)))))throw Error('Export verification failed. No file downloaded.')
  return bytes
 }
 
 function pageData({view,page,review,comparing}){
  if(comparing)return differences(page)
  const full=view?raw:clean
- let rows=full
+ let rows=full,flags
+ if(review?.op){
+  const scan=scanDuplicates(view?{rows:raw,cols:headers.map((name,id)=>({name,id}))}:current,review)
+  flags={extra:scan.drop.size,conflicts:scan.conflicts.size,marks:[]}
+  rows=full.filter((r,i)=>{
+   if(!scan.matched.has(i))return false
+   const index=flags.marks.length
+   flags.marks.push(scan.conflicts.has(i))
+   return true
+  })
+  flags.marks=flags.marks.slice(page*50,page*50+50)
+ }
  if(review==='missing')rows=full.filter(r=>r.some(blank))
  if(review==='duplicates'){
   const {repeated}=duplicatesOf(full)
@@ -165,9 +197,14 @@ function pageData({view,page,review,comparing}){
  const shown=slice.map((row,i)=>row.map((v,j)=>{
   const original=sources.get(row)
   if(original&&original[current.cols[j].id]!==v)changes.push([i,j,display(original[current.cols[j].id])])
-  return v instanceof Date?display(v):v
+  return v instanceof Date||v instanceof Number?display(v):v
  }))
- return {rows:shown,total:rows.length,full:full.length,changes}
+ return {flags,rows:shown,total:rows.length,full:full.length,changes}
+}
+function csvValue(v){
+ const text=display(v)
+ if(typeof v==='string'&&/^[\s]*[=+@-]|^[\t\r\n]/.test(text))return "'"+text
+ return text
 }
 async function handle({action,file,sample,list,step,view,index,...opts}){
  switch(action){
@@ -178,45 +215,9 @@ async function handle({action,file,sample,list,step,view,index,...opts}){
   raw=rows;current=pipeline(headers,raw,[]);clean=raw
   return {headers,cols:current.cols,details:[]}
  }
- case 'suggest':{
-  const result=[]
-  function offer(op,ids,count,label,unit,selected=true,options={}){
-   if(!count)return
-   const names=current.cols.filter(c=>ids.includes(c.id)).map(c=>c.name)
-   result.push({step:{op,ids,...options},label,count,unit,selected,names})
-  }
-  const empty=[],trim=[],optional=[]
-  let spaces=0
-  current.cols.forEach(({name,id},i)=>{
-   let blanks=0,dirty=0,dates=0
-   let dateCandidate=/date|dated|তারিখ/i.test(name)
-   for(const row of clean){
-    const v=row[i]
-    if(blank(v)){blanks++;continue}
-    if(typeof v==='string'&&v!==v.trim())dirty++
-    if(dateCandidate&&!(v instanceof Date)){
-     try{
-      const day=dateValue(v,'auto','YMD','DMY')
-      const month=dateValue(v,'auto','YMD','MDY')
-      if(+day!==+month)dateCandidate=false
-      else dates++
-     }catch{dateCandidate=false}
-    }
-   }
-   if(blanks===clean.length){empty.push(id);return}
-   if(dirty){spaces+=dirty;trim.push(id)}
-   if(dateCandidate&&dates)optional.push(['date',[id],dates,'Standardize dates · YYYY-MM-DD','cells',false,{format:'auto',output:'YMD',invalid:'keep'}])
-   if(blanks)optional.push(['custom',[id],blanks,'Fill blanks','cells',false,{valueType:'auto'}])
-  })
-  const blankRows=clean.reduce((n,r)=>n+Number(r.every(blank)),0)
-  if(blankRows<clean.length)offer('emptyRows',[],blankRows,'Remove empty rows','rows')
-  if(empty.length<current.cols.length)offer('emptyCols',empty,empty.length,'Remove empty columns','columns')
-  offer('duplicates',[],duplicatesOf(clean).count,'Remove exact duplicates','rows')
-  offer('trim',trim,spaces,'Trim surrounding spaces','cells')
-  for(const args of optional)offer(...args)
-  return result
- }
+ case 'suggest':return profile(current)
  case 'batch':{
+  pending=null
   let state=current
   const details=current.details.slice(),applied=[]
   for(const item of list){
@@ -231,13 +232,13 @@ async function handle({action,file,sample,list,step,view,index,...opts}){
  }
  case 'prepare':{
   pending=null
-  if(step?.op==='date'&&!step.preference){
+  if(['date','datetime'].includes(step?.op)&&!step.preference){
    const question=ambiguity(step)
    if(question)return {question}
   }
   if(step){
    pending=applyStep(current,step)
-   pending.details=current.details.concat({target:pending.target,count:pending.count,warning:step.op==='date'?pending.warning:''})
+   pending.details=current.details.concat({target:pending.target,count:pending.count,warning:pending.warning||''})
   }else pending=pipeline(headers,raw,list)
   return {cols:pending.cols,details:pending.details}
  }
@@ -250,7 +251,7 @@ async function handle({action,file,sample,list,step,view,index,...opts}){
  case 'csv':{
   const parts=['\uFEFF',Papa.unparse([current.cols.map(c=>c.name)],{escapeFormulae:true})]
   for(let i=0;i<clean.length;i+=5000){
-   parts.push(new Blob(['\r\n',Papa.unparse(clean.slice(i,i+5000).map(r=>r.map(display)),{escapeFormulae:true})]))
+   parts.push(new Blob(['\r\n',Papa.unparse(clean.slice(i,i+5000).map(r=>r.map(csvValue)),{escapeFormulae:false})]))
    if(i%50000===0)progress('Writing CSV · '+i.toLocaleString()+' rows')
   }
   return new Blob(parts,{type:'text/csv;charset=utf-8'})
@@ -260,4 +261,81 @@ async function handle({action,file,sample,list,step,view,index,...opts}){
 onmessage=async({data})=>{
  try{postMessage({result:await handle(data)})}
  catch(error){postMessage({error:error.message})}
+}
+
+// Profile the full preview in the worker. A recommendation never mutates the input.
+function profile(state){
+ const items=[],profiles=[]
+ const offer=(op,ids,count,label,unit='cells',extra={})=>{
+  if(!count)return
+  items.push({step:{op,ids,...extra},count,label,unit,selected:op==='trim',
+   names:ids.map(id=>state.cols.find(c=>c.id===id).name)})
+ }
+ const empty=state.cols.filter((_,i)=>state.rows.every(r=>blank(r[i])))
+ const gaps=state.rows.filter(r=>r.every(blank)).length
+ if(gaps<state.rows.length)offer('emptyRows',[],gaps,'Remove empty rows','rows')
+ if(empty.length<state.cols.length)offer('emptyCols',empty.map(c=>c.id),empty.length,'Remove empty columns','columns')
+ offer('duplicates',[],duplicatesOf(state.rows).count,'Remove exact duplicates','rows')
+ for(const [i,{id,name}] of state.cols.entries()){
+  let spaces=0,missing=0,markers=0,dates=0,times=0,ambiguous=0,numbers=0,percents=0,decimals=0,textNumbers=0,textDates=0,currency=0
+  let protect=identifier(name)
+  let dot=false,comma=false,uncertain=false
+  for(const row of state.rows){
+   const v=row[i]
+   if(blank(v)){missing++;continue}
+   const s=typeof v==='string'?v.trim():''
+   if(s&&s!==v)spaces++
+   if(defaultMarkers.has(s.toLowerCase())){markers++;continue}
+   if(/^0\d+$/.test(s)||/^\+\d{7,}$/.test(s))protect=true
+   if(v instanceof Date||(/\d{4}/.test(s)&&/[./ -]/.test(s)&&!currencyToken.test(s)&&!/^[-+]?\d+\.\d+$/.test(s))){
+    try{
+     const d=dateValue(v,'auto')
+     dates++
+     if(!(v instanceof Date))textDates++
+     if(timePart(d)||/[T ]\d{1,2}:/.test(s))times++
+     if(isAmbiguous(s))ambiguous++
+     continue
+    }catch{}
+   }
+   if(typeof v==='string'&&!/\d/.test(s))continue
+   if(protect)continue
+   try{
+    let n
+    if(/[.,]/.test(s)){
+     let a,b
+     try{a=readNumber(v,{op:'number'})}catch{}
+     try{b=readNumber(v,{op:'number',region:'comma'})}catch{}
+     if(a==null&&b==null)continue
+     if(a==null)comma=true
+     else if(b==null)dot=true
+     else if(+a!==+b)uncertain=true
+     n=a??b
+    }else n=readNumber(v,{op:'number'})
+    numbers++
+    if(typeof v==='string')textNumbers++
+    if(n.percent)percents++
+    if(n.symbol)currency++
+    if(!Number.isInteger(+n))decimals++
+   }catch{}
+  }
+  const present=state.rows.length-missing-markers
+  let type='Text'
+  if(!present)type='Empty'
+  else if(!protect&&(dates>=present*.6||dates&&/date|তারিখ/i.test(name)))type=times?'Datetime':'Date'
+  else if(!protect&&numbers>=present*.8)type=percents===numbers?'Percentage':currency?'Currency':decimals?'Decimal':'Integer'
+  const invalid=type==='Date'||type==='Datetime'?present-dates:['Integer','Decimal','Percentage','Currency'].includes(type)?present-numbers:0
+  const reviewNumbers=(dot&&comma)||(uncertain&&!dot&&!comma)||(percents>0&&percents<numbers)
+  profiles.push({name,type,missing,markers,ambiguous,invalid,reviewNumbers})
+  offer('trim',[id],spaces,'Trim surrounding spaces')
+  if(type==='Date'||type==='Datetime'){
+   if(!ambiguous)offer(times?'datetime':'date',[id],textDates,'Standardize '+type.toLowerCase(),'cells',{format:'auto',output:'YMD',invalid:'keep'})
+  }else if(type!=='Text'&&type!=='Empty'&&textNumbers&&!reviewNumbers){
+   const notation=comma?' · 1.234,56':dot?' · 1,234.56':''
+   offer(type==='Percentage'?'percent':'number',[id],textNumbers,'Convert to '+type.toLowerCase()+notation,'cells',{region:comma?'comma':'dot'})
+  }
+  if(missing&&missing<state.rows.length)offer('custom',[id],missing,'Fill blanks','cells',{valueType:protect?'text':'auto'})
+  // A user's fill for pre-existing gaps must not silently fill newly cleared cells.
+  offer('normalize',[id],markers,'Clear missing markers · '+markerList,'cells',{marker:markerList})
+ }
+ return {items,profiles}
 }

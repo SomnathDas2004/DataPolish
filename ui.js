@@ -2,7 +2,15 @@ const toolsBar=$('add').parentElement
 const autoDialog=$('autoDialog')
 $('autoCancel').onclick=()=>autoDialog.close()
 $('autoClean').onclick=()=>task('Checking the full preview…',async()=>{
- const items=await request({action:'suggest'})
+ const {items,profiles}=await request({action:'suggest'})
+ const report=$('profiles')
+ report.replaceChildren()
+ for(const {name,type,missing,markers,ambiguous,invalid,reviewNumbers} of profiles){
+  const line=document.createElement('p')
+  line.textContent=name+' · '+type+' · '+missing+' blank · '+markers+' possible markers'+(ambiguous?' · '+ambiguous+' ambiguous (use Convert to date)':'')+(invalid?' · '+invalid+' invalid':'')
+  if(reviewNumbers)line.textContent+=' · Review separators or percent scale manually'
+  report.append(line)
+ }
  $('suggestions').replaceChildren()
  $('autoIntro').textContent=items.length?'Full preview · Counts before cleaning. Overlapping changes may affect fewer rows.':'No automatic suggestions for this preview.'
  const choices=items.map(item=>{
@@ -21,7 +29,7 @@ $('autoClean').onclick=()=>task('Checking the full preview…',async()=>{
   let value
   if(item.step.op==='custom'){
    value=document.createElement('input')
-   value.placeholder='Fill value · auto detect'
+   value.placeholder=item.step.valueType==='text'?'Fill value · text':'Fill value · auto detect'
    value.setAttribute('aria-label','Fill '+item.names[0])
    value.required=true
    value.pattern='.*\\S.*'
@@ -47,9 +55,12 @@ $('autoClean').onclick=()=>task('Checking the full preview…',async()=>{
   e.preventDefault()
   const list=choices.filter(x=>x.check.checked).map(x=>({...x.step,arg:x.value?.value||''}))
   if(!list.length)return
+  const risky=list.filter(s=>s.op!=='trim')
+  if(risky.length&&!confirm('Apply these optional changes?\n'+risky.map(s=>titles[s.op]+' · '+(s.ids.map(id=>current.cols.find(c=>c.id===id).name).join(', ')||'All rows')+(s.marker?' · '+s.marker:'')).join('\n')+'\nReview the preview before exporting.'))return
   autoDialog.close()
   task('Applying selected steps…',async()=>{
    const next=await request({action:'batch',list})
+   if(!next.applied.length){await request({action:'discard'});$('statusMsg').textContent='No matching changes.';return}
    await request({action:'commit'})
    resetExplore()
    await accept(next,steps.concat(next.applied),'edit',true)
@@ -130,18 +141,28 @@ $('useColumns').onclick=()=>{
 function configure(){
  const op=$('operation').value
  $('column').disabled=op==='duplicates'
+ $('duplicateTools').hidden=!['duplicates','keyDuplicates'].includes(op)
+ $('keep').value='first'
+ $('normalized').checked=false
+ if(review?.op){review=null;refresh()}
  $('find').hidden=op!=='replace'
  $('arg').hidden=!['custom','replace','rename'].includes(op)
  $('arg').placeholder=({custom:'Fill value',replace:'Replace with',rename:'New column name'})[op]||''
  $('arg').setAttribute('aria-label',$('arg').placeholder||'Value')
- document.querySelectorAll('.dateField').forEach(el=>el.hidden=op!=='date')
+ document.querySelectorAll('.dateField').forEach(el=>el.hidden=!['date','datetime'].includes(op))
 
+ $('numberTools').hidden=!numericOps.includes(op)
+ $('scale').hidden=op!=='percent'
+ $('places').hidden=op==='integer'
+ $('places').value=''
+ $('region').value='dot'
+ $('scale').value='points'
  $('valueType').hidden=op!=='custom'
  $('valueType').value='auto'
- $('marker').hidden=!['mean','median','mode','custom','remove','forward','backward'].includes(op)
- $('marker').value=''
+ $('marker').hidden=!['normalize','mean','median','mode','custom','remove','forward','backward'].includes(op)
+ $('marker').value=op==='normalize'?markerList:''
  $('arg').value=$('find').value=''
- $('statusMsg').textContent=({number:'Numbers lose leading zeros. Keep IDs as text.',replace:'Case-sensitive text only. Leave replacement blank to erase matches.',remove:'Drops a row if any selected column is blank.',duplicates:'Exact matches across all columns. Keeps the first row.',emptyRows:'Only rows blank across the entire table.',emptyCols:'Only fully blank selected columns. Select all to check the entire table.',forward:'Copy the previous value down each column.',backward:'Copy the next value up each column.',custom:'Auto detects numbers and YYYY-MM-DD dates. Use Text for IDs.'})[op]||''
+ $('statusMsg').textContent=({normalize:'Review the markers before clearing. Separate with commas.',number:'Check decimal separator. Invalid values and leading zeros stay unchanged.',keyDuplicates:'Choose key columns. Incomplete keys stay separate.',replace:'Case-sensitive text only. Leave replacement blank to erase matches.',remove:'Drops a row if any selected column is blank.',duplicates:'All columns. Review matches before removal.',emptyRows:'Only rows blank across the entire table.',emptyCols:'Only fully blank selected columns. Select all to check the entire table.',forward:'Copy the previous value down each column.',backward:'Copy the next value up each column.',custom:'Auto detects numbers and YYYY-MM-DD dates. Use Text for IDs.'})[op]||''
 }
 $('operation').onchange=()=>{configure();syncColumns()}
 const topics=[...document.querySelectorAll('#docs article h3')]
@@ -159,7 +180,7 @@ $('searchDocs').oninput=()=>{
  })
  document.querySelector('#docs h2').textContent=topics.every(h=>h.hidden)?'No matching guides':'Getting started'
 }
-topics[2].nextElementSibling.innerHTML='For ages 24, blank and 30, the median is 27. Select Age and Fill with median to replace blanks. To include a marker like NULL or N/A, enter it in the optional field. Matching is exact and case-sensitive.<strong class="example">24 &nbsp; <mark>Blank</mark> &nbsp; 30　 →　 24 &nbsp; <b>27</b> &nbsp; 30</strong>'
+topics[2].nextElementSibling.innerHTML='For ages 24, blank and 30, the median is 27. Select Age and Fill with median to replace blanks. To include a marker like NULL or N/A, enter it in the optional field. Use commas or semicolons for multiple markers. Matching ignores case and surrounding spaces.<strong class="example">24 &nbsp; <mark>Blank</mark> &nbsp; 30　 →　 24 &nbsp; <b>27</b> &nbsp; 30</strong>'
 // Decorative dotted curves are confined to the landing page.
 const wave=document.createElementNS('http://www.w3.org/2000/svg','svg')
 wave.setAttribute('viewBox','0 0 1400 440')
@@ -171,3 +192,24 @@ for(let i=0;i<18;i++){
  wave.append(path)
 }
 $('features').before(wave)
+
+for(let n=0;n<=12;n++)$('places').add(new Option('Round to '+n,n))
+function qualityOptions(){
+ const op=$('operation').value
+ if(numericOps.includes(op))return {region:$('region').value,scale:$('scale').value,places:op==='integer'||!$('places').value?null:+$('places').value}
+ if(['duplicates','keyDuplicates'].includes(op))return {keep:$('keep').value,normalized:$('normalized').checked}
+ return {}
+}
+$('reviewKeys').onclick=()=>{
+ const op=$('operation').value
+ if(op==='keyDuplicates'&&!selection.length){$('statusMsg').textContent='Select key columns first.';return}
+ review={op,ids:selection.slice(),...qualityOptions()}
+ view=false
+ refresh()
+}
+function resetKeyReview(){
+ if(review?.op){review=null;refresh()}
+}
+$('column').addEventListener('change',resetKeyReview)
+$('normalized').addEventListener('change',resetKeyReview)
+for(const id of ['clearSelection','useColumns'])$(id).addEventListener('click',resetKeyReview)

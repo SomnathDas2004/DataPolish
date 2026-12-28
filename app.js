@@ -85,13 +85,17 @@ async function draw(){
  renderSteps()
 }
 async function renderGrid(){
- const {rows,total,full,changes,diff}=await request({action:'page',page,view,review,comparing})
+ const {rows,total,full,changes,diff,flags}=await request({action:'page',page,view,review,comparing})
  $('grid').classList.toggle('diff',comparing)
  $('viewNotice').hidden=!review
  $('reviewLabel').textContent=review==='missing'?'Rows with blanks':'Duplicate groups'
  const h=diff?['Original row','Column / action','Before','After']:view?headers:current.cols.map(c=>c.name)
  table('grid',h,rows)
  const tr=$('grid').firstChild.rows
+ if(flags){
+  $('reviewLabel').textContent=flags.extra+' extra · '+flags.conflicts+' conflicting rows (amber)'
+  flags.marks.forEach((flag,i)=>{if(flag)tr[i+1].classList.add('conflict')})
+ }
  for(const [i,j,old] of changes||[]){
   const cell=tr[i+1].cells[j]
   cell.className='changed'
@@ -113,13 +117,13 @@ function renderSteps(){
  const label=document.createElement('b'),detail=document.createElement('small')
  label.textContent=(i+1)+'. '+titles[op]
  const {target,count}=current.details[i]
- const param=op==='replace'?' · '+find+' → '+(arg||'∅'):op==='date'?' · '+$('outputDate').querySelector('[value="'+steps[i].output+'"]').textContent:arg?' · '+arg:''
- detail.textContent=target+param+(op==='custom'?' · '+steps[i].valueType:'')+(steps[i].marker?' · Blank: '+steps[i].marker:'')+'\n'+count+' '+(['remove','duplicates','emptyRows'].includes(op)?'rows removed':op==='emptyCols'?'columns removed':'changes')
+ const param=op==='replace'?' · '+find+' → '+(arg||'∅'):['date','datetime'].includes(op)?' · '+$('outputDate').querySelector('[value="'+steps[i].output+'"]').textContent:arg?' · '+arg:''
+ detail.textContent=target+param+(op==='custom'?' · '+steps[i].valueType:'')+(steps[i].marker?' · Blank: '+steps[i].marker:'')+'\n'+count+' '+(['remove','duplicates','keyDuplicates','emptyRows'].includes(op)?'rows removed':op==='emptyCols'?'columns removed':'changes')
  card.append(label,detail,b)
- if(op==='date'){
+ if(['date','datetime'].includes(op)){
   if(steps[i].preference)detail.textContent+=' · '+(steps[i].preference==='MDY'?'Month First':'Day First')
-  if(current.details[i].warning)detail.textContent+='\n'+current.details[i].warning
  }
+ if(current.details[i].warning)detail.textContent+='\n'+current.details[i].warning
  b.textContent='×'
  b.setAttribute('aria-label','Remove '+label.textContent)
  b.title='Remove step'
@@ -153,9 +157,10 @@ function update(list,adding=false,direction='edit'){
    const warning=next.details.at(-1).warning
    if(!count){await request({action:'discard'});$('statusMsg').textContent=warning||'No matching changes. No step added.';return}
 
-   if(['remove','duplicates','delete','emptyRows','emptyCols'].includes(op)){
-    const msg=['delete','emptyCols'].includes(op)?'Delete columns: '+target+'?':'Remove '+count+' row(s)?'
-    if(!confirm(msg+' You can restore the data by removing this step.')){await request({action:'discard'});return}
+   if(numericOps.includes(op)&&step.places!=null&&!confirm('Round '+count+' values to '+step.places+' decimal places?')){await request({action:'discard'});return}
+   if(['remove','duplicates','keyDuplicates','delete','emptyRows','emptyCols','normalize'].includes(op)){
+    const msg=op==='normalize'?'Clear '+count+' matching cells in '+target+'?':['delete','emptyCols'].includes(op)?'Delete columns: '+target+'?':'Remove '+count+' row(s)?'
+    if(!confirm((warning?warning+'\n':'')+msg+' You can restore the data by removing this step.')){await request({action:'discard'});return}
    }
   }
   await request({action:'commit'})
@@ -168,6 +173,7 @@ async function accept(next,list,direction,adding=false){
   else if(direction==='redo'){future.pop();past.push(steps)}
   else {past.push(steps);future.length=0}
   if(direction==='edit'||direction==='import')comparing=false
+  if(review?.op)review=null
   current=next;steps=list;view=false;page=0
   const placeholder=new Option('Select column','')
   placeholder.disabled=true
@@ -181,8 +187,8 @@ async function accept(next,list,direction,adding=false){
 $('add').onclick=()=>{
  const step={
  op:$('operation').value,ids:selection.slice(),valueType:$('valueType').value,output:$('outputDate').value,
- invalid:'keep',
- arg:$('arg').value,find:$('find').value,format:'auto',marker:$('marker').value
+ invalid:'keep',...qualityOptions(),
+ arg:$('arg').value,find:$('find').value,format:'auto',marker:$('marker').hidden?'':$('marker').value
 }
  update([...steps,step],true)
 }

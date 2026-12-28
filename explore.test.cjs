@@ -9,7 +9,7 @@ async function run(){
   const errors=[]
   p.on('pageerror',e=>errors.push(e.message))
   p.on('dialog',d=>d.accept())
-  const click=id=>p.click('#'+id)
+  const click=async id=>{await p.click('#'+id);await p.waitForSelector('#job',{state:'hidden'})}
 
   const rows=()=>p.locator('#grid td:first-child').allTextContents()
   await p.goto(require('url').pathToFileURL(require('path').resolve('index.html')).href+'#workspace')
@@ -28,7 +28,8 @@ async function run(){
   await p.selectOption('#report select','1')
   assert.deepEqual(await p.locator('#report dd').allTextContents(),['4','1','3','-2.5','10','4.875','6'])
   await p.screenshot({path:'checks/insights-light.png'})
-  await p.getByText('Review duplicates',{exact:true}).click()
+  await p.getByRole('button',{name:'Review duplicates',exact:true}).click()
+  await p.waitForSelector('#job',{state:'hidden'})
   assert.deepEqual(await rows(),['Sam','Sam'])
   await p.selectOption('#operation','duplicates')
   await click('add')

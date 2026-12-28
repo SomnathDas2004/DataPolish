@@ -39,14 +39,22 @@
 <input id="find" hidden placeholder="Find exact text" aria-label="Find text">
 <input id="arg" hidden aria-label="Value">
 <select id="valueType" hidden aria-label="Replacement type"><option value="auto">Auto detect</option><option value="number">Number</option><option value="text">Text</option><option value="date">Date</option></select>
-<input id="marker" hidden aria-label="Also treat this exact text as blank" placeholder="Optional: N/A" title="Also treat this exact text as blank, e.g. NULL or N/A">
+<span id="duplicateTools" class="quality" hidden>
+<select id="keep" aria-label="Duplicate policy"><option value="first">Keep first</option><option value="last">Keep last</option></select>
+<label><input type="checkbox" id="normalized"> Normalize matches</label>
+<button id="reviewKeys">Review matches</button></span>
+<input id="marker" hidden aria-label="Missing markers, comma separated" placeholder="Markers: NULL, N/A" title="Separate markers with commas or semicolons">
 <label class="dateField" hidden><select id="outputDate" aria-label="Date format"><option value="YMD">YYYY-MM-DD</option><option value="DMY">DD/MM/YYYY</option><option value="MDY">MM/DD/YYYY</option><option value="named">DD-MMM-YYYY</option></select></label>
+<span id="numberTools" class="quality" hidden>
+<select id="region" aria-label="Decimal separator"><option value="dot">1,234.56</option><option value="comma">1.234,56</option></select>
+<select id="scale" aria-label="Bare percentage values"><option value="points">25 → 25%</option><option value="fraction">0.25 → 25%</option></select>
+<select id="places" aria-label="Round decimal places"><option value="">No rounding</option></select></span>
 <button class="btn" id="add">+ Add step</button>
 <div class="history"><button id="undo" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>↶</button><button id="redo" aria-label="Redo" title="Redo (Ctrl+Y)" disabled>↷</button></div>
 <button id="autoClean" aria-haspopup="dialog">✦ Auto Clean</button><button id="insights">Insights</button></div>
 <dialog id="autoDialog" aria-labelledby="autoTitle">
  <h3 id="autoTitle">✦ Auto Clean</h3>
- <small id="autoIntro"></small>
+ <small id="autoIntro"></small><details><summary>Column profiles</summary><div id="profiles"></div></details>
  <form id="autoForm"><div id="suggestions"></div>
  <div class="bar"><button type="button" id="autoCancel">Cancel</button><button class="btn" id="autoApply">Apply selected</button></div></form>
 </dialog>
@@ -70,17 +78,20 @@
 <div class="layout"><div class="scroll" id="grid"></div><aside id="panel"><h3>Applied steps <button id="closeSteps" aria-label="Close steps">×</button></h3><div id="steps"></div></aside></div>
 <div class="bar"><small id="count" aria-live="polite"></small><div class="views"><button id="original">Original</button><button id="preview">Preview</button><button id="compare">Compare</button></div><button id="prev">← Previous</button><button id="next">Next →</button></div></section></main>
 <main hidden id="docs"><div class="topics"><input type="search" id="searchDocs" aria-label="Search documentation" placeholder="Search documentation"><div id="topics"></div></div><article><h2>Getting started</h2><h3>1. Import a table</h3><p>Choose a UTF-8 CSV or a single-sheet XLSX file with unique column headers. Use plain values. Formulas and workbook styling are not imported.</p>
-<h3>2. Add a step</h3><p>Select a column and a method, then choose Add step. All steps run in order on the cleaned preview. Trim whitespace removes outer spaces. Title case capitalizes each word. Remove duplicate rows checks all columns and keeps the first exact match.</p>
+<h3>2. Add a step</h3><p>Select a column and a method, then choose Add step. All steps run in order on the cleaned preview. Trim whitespace removes outer spaces. Title case capitalizes each word. Remove duplicate rows checks all columns and defaults to keeping the first copy.</p>
 <h3>Fill missing values</h3><p>For ages 24, blank and 30, the median is 27. Select Age and Fill missing with median to replace blanks. Literal text such as NULL stays unchanged.</p>
 <h3>Blank cells and custom fills</h3><p>Auto detect recognizes ordinary decimals, zero and YYYY-MM-DD dates. Codes like 007 stay text. Choose Text to preserve a literal value. Mean uses the arithmetic average. Mode uses the most frequent value, breaking ties by first appearance.</p>
 <h3>Forward and backward fill</h3><p>Forward fill copies the last available value down each selected column. Backward fill copies the next available value up from below. Blanks without a source stay blank. Check row order first.</p>
 <h3>Removing blanks</h3><p>Completely blank rows contain only empty cells or whitespace across the entire table. Remove rows with blanks drops rows with a gap in any selected column. Remove empty columns drops only fully blank selected columns. Use Select all to check every column.</p>
 <h3>Text and replacement</h3><p>Use lowercase, uppercase or title case for text. Find &amp; replace matches literal, case-sensitive text anywhere in the column. Leave the replacement empty to erase matches. Convert numbers to text first.</p>
-<h3>Dates, numbers and text</h3><p>Choose Convert to date, select the output format and click Add step. Mixed formats are recognized automatically. If a date could mean two things, choose its meaning for this step. Invalid dates stay unchanged and are listed in the step summary. Numbers use a decimal point. Keep IDs as text.</p>
-<h3>Select multiple columns</h3><p>Click Select multiple, check the columns you want, then choose Done. Pick a method and click Add step once. The selection stays active. Click the column count to change it or choose just one. Each column uses its own fill statistics. Remove rows with blanks checks for a blank in any selected column. Rename one column at a time. Duplicate removal always checks the whole row.</p>
+<h3>Dates, numbers and text</h3><p>Choose Convert to date, select the output format and click Add step. Mixed formats are recognized automatically. If a date could mean two things, choose its meaning for this step. Invalid dates stay unchanged and are listed in the step summary. Convert to datetime shows midnight explicitly. Times are UTC. Offset timestamps stay unchanged. Keep IDs and phone numbers as text.</p>
+<h3>Numbers and currencies</h3><p>Choose the example matching your decimal separator. Both 1,23,456.78 and 123,456.78 are supported. Brackets indicate negatives. Rounding is optional. Percent signs are recognized automatically. For bare numbers choose whether 25 or 0.25 means 25%. Unsafe precision, padded identifiers and invalid values stay unchanged. Excel stores numeric values with currency or percent formatting. CSV contains display text.</p>
+<h3>Review duplicates</h3><p>Choose all rows or selected keys, then Review duplicates. Incomplete keys are skipped. Normalize matches compares case, spaces, simple numbers and ISO dates without editing the source. Amber marks conflicting copies. Check all pages before keeping the first or last row in file order.</p>
+<h3>Missing markers</h3><p>In Auto Clean, expand Column profiles to see blanks and possible markers separately. Normalize missing markers clears only the comma-separated tokens you confirm. NA may be a valid code. Remove it from the list if needed.</p>
+<h3>Select multiple columns</h3><p>Click Select multiple, check the columns you want, then choose Done. Pick a method and click Add step once. The selection stays active. Click the column count to change it or choose just one. Each column uses its own fill statistics. Remove rows with blanks checks for a blank in any selected column. Rename one column at a time. Use Duplicates by selected columns to match on one or more keys.</p>
 <h3>Undo, redo and compare</h3><p>Undo (Ctrl+Z) reverses adding or removing a step. Redo (Ctrl+Y or Ctrl+Shift+Z) restores it until you make a new change. Importing another file resets history. Compare shows differences from the original file, using data row numbers starting at 1 after the header. Export always saves the cleaned table.</p>
 <h3>Column changes</h3><p>Use unique names. Deleting a column hides it from the preview and export. Remove the step to restore it. Removing a step recalculates all later steps.</p>
-<h3>Auto Clean</h3><p>Review suggestions for the full cleaned preview. Counts are measured before applying, so overlapping changes may affect fewer rows. Exact duplicates keep the first copy. Fill values are optional and use automatic type detection. Date suggestions require a date column name and unambiguous values. Undo reverses the batch. Remove individual steps in Applied steps.</p>
+<h3>Auto Clean</h3><p>Review suggestions for the full cleaned preview. Counts are measured before applying, so overlapping changes may affect fewer rows. Exact duplicates keep the first copy. Fill values are optional and use automatic type detection. Only trimming is preselected. Check inferred types and separators. For ambiguous dates choose Convert to date manually. Undo reverses the batch. Remove individual steps in Applied steps.</p>
 <h3>Read insights</h3><p>Compare the original file with the cleaned preview. Blank cells include whitespace. Extra duplicates count repeats after the first copy. Review blanks or duplicates to inspect matching rows. Choose Show all rows to return. Column details exclude blanks from numeric calculations.</p>
 <h3>3. Review and export</h3><p>Switch between Original and Preview. Remove a step with ×. Cleaning steps and Excel export use the full cleaned dataset, even if only a few rows are visible.</p><a class="btn" href="#workspace">Open workspace →</a></article></main>
 <script src="worker-source.js"></script><script src="cleaning.js"></script><script src="app.js"></script><script src="ui.js"></script><script src="explore.js"></script></body></html>
