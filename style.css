@@ -153,3 +153,12 @@ button[aria-pressed=true]{background:var(--accent);color:var(--inv)}
 #importNotes{margin:8px 0;overflow-wrap:anywhere;font-size:14px}
 #importNotes summary{cursor:pointer;font-weight:600;padding:6px 0}
 #importGroups{max-height:25vh;overflow:auto;padding-left:20px}
+
+#sheetDialog{width:min(560px,94vw);max-height:90dvh;overflow:auto;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:16px;padding:20px;text-align:left}
+#sheetDialog::backdrop{background:#08171480}
+#sheetChoices>div{border-bottom:1px solid var(--line);padding:12px 0}
+#sheetChoices details>div{overflow:auto}
+#sheetChoices summary{cursor:pointer;font-size:14px;margin-top:6px}
+#sheetChoices input{accent-color:var(--accent);width:16px;height:16px}
+#sheetBar{padding:10px 0}
+#sheetSelect{max-width:100%}

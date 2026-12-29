@@ -63,7 +63,7 @@ test('Malformed, unsupported and unreadable cells remain distinguishable',()=>{
  assert.equal(read(false),false)
  assert.equal(notes.summary().unresolved,4)
 })
-test('Merged and repeated Excel headers preserve columns. Multiple sheets still rejected',async()=>{
+test('Merged and repeated Excel headers preserve columns. Empty sheets are detected',async()=>{
  const {handle}=worker(),book=new Excel.Workbook(),s=book.addWorksheet('A')
  s.addRow(['ID',null,'ID','Column B'])
  s.mergeCells('A1:B1')
@@ -73,7 +73,8 @@ test('Merged and repeated Excel headers preserve columns. Multiple sheets still 
  assert.equal(new Set(headers).size,4)
  assert.deepEqual((await handle({action:'page',page:0})).rows,[['01','02','03','04']])
  book.addWorksheet('B')
- await assert.rejects(handle({action:'open',file}),/single-sheet/)
+ const multi=await handle({action:'open',file})
+ assert.deepEqual(multi.choices.map(c=>c.usable),[true,false])
 })
 test('Import review remains available after edits and resets on CSV replacement',async()=>{
  const browser=await require('playwright-core').chromium.launch({channel:'chrome',args:['--disable-gpu']})

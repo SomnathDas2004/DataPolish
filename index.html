@@ -4,6 +4,12 @@
 <link rel="icon" href="datapolish.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css"></head>
 <body>
+<dialog id="sheetDialog" aria-labelledby="sheetTitle">
+<h3 id="sheetTitle">Choose worksheets</h3>
+<small>Preview up to 4 rows and 6 columns. Selected hidden sheets become visible in the export.</small>
+<div id="sheetChoices"></div>
+<div class="pickActions"><button id="sheetCancel">Cancel</button><button class="btn" id="sheetAccept">Import selected</button></div>
+</dialog>
 <header><a class="brand" href="#home">
 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="currentColor">
   <path d="M12 2c1.1 6 2.3 7.3 8 8-5.7 1-7 2.2-8 8-1-5.8-2.3-7-8-8 5.7-.7 7-2 8-8Z"/>
@@ -35,6 +41,7 @@
 <div id="job" hidden role="status"><progress></progress> <span id="jobText"></span> <button id="stopJob">Cancel</button></div>
 <p id="statusMsg" role="status"></p>
 <section id="loaded" hidden><div class="bar"><strong id="filename"></strong><button id="replace">↑ Import</button><button id="exportCSV">CSV ↓</button><button id="exportBtn" class="btn">Export Excel ↓</button></div>
+<div id="sheetBar" hidden><label>Worksheet <select id="sheetSelect"></select></label> <small>Excel exports all selected sheets. CSV exports this sheet.</small></div>
 <details id="importNotes" hidden>
  <summary id="importSummary"></summary>
  <small>Original Excel addresses · Cached results may be stale. Formulas are never recalculated. Merged values stay in the first cell. Links and rich text become plain text. Review flags remain in exported data.</small>
@@ -83,7 +90,7 @@
 </dialog>
 <div class="layout"><div class="scroll" id="grid"></div><aside id="panel"><h3>Applied steps <button id="closeSteps" aria-label="Close steps">×</button></h3><div id="steps"></div></aside></div>
 <div class="bar"><small id="count" aria-live="polite"></small><div class="views"><button id="original">Original</button><button id="preview">Preview</button><button id="compare">Compare</button></div><button id="prev">← Previous</button><button id="next">Next →</button></div></section></main>
-<main hidden id="docs"><div class="topics"><input type="search" id="searchDocs" aria-label="Search documentation" placeholder="Search documentation"><div id="topics"></div></div><article><h2>Getting started</h2><h3>1. Import a table</h3><p>Choose a UTF-8 CSV or a single-sheet XLSX. The first row supplies column names. Use unique CSV headers. Missing or repeated Excel headers receive unique labels.</p>
+<main hidden id="docs"><div class="topics"><input type="search" id="searchDocs" aria-label="Search documentation" placeholder="Search documentation"><div id="topics"></div></div><article><h2>Getting started</h2><h3>1. Import a table</h3><p>Choose a UTF-8 CSV or an XLSX. For multiple worksheets, preview and select the tables to import. Empty and header-only sheets are skipped. Hidden sheets are opt-in and exported visibly. Switch worksheets to clean each separately with its own Undo and Redo. Excel exports selected sheets in workbook order. CSV exports the active sheet. The first row supplies column names. Use unique CSV headers. Missing or repeated Excel headers receive unique labels.</p>
 <h3>Excel import notes</h3><p>DataPolish reads stored results without executing formulas. Check their freshness in Excel. Unusable values are marked [Review …] with the source address. Merged continuation cells remain blank. Rich text and link labels become plain text. Download the import notes for formula references, link destinations and issues. Treat this log as private. Keep your original file for formulas, formatting and merges.</p>
 <h3>2. Add a step</h3><p>Select a column and a method, then choose Add step. All steps run in order on the cleaned preview. Trim whitespace removes outer spaces. Title case capitalizes each word. Remove duplicate rows checks all columns and defaults to keeping the first copy.</p>
 <h3>Fill missing values</h3><p>For ages 24, blank and 30, the median is 27. Select Age and Fill with median to replace blanks. To include a marker like NULL or N/A, enter it in the optional field. Use commas or semicolons for multiple markers. Matching ignores case and surrounding spaces.<strong class="example">24 &nbsp; <mark>Blank</mark> &nbsp; 30　 →　 24 &nbsp; <b>27</b> &nbsp; 30</strong></p>

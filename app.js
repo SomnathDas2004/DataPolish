@@ -42,7 +42,7 @@ function demo(){
 }
 demo()
 $('resetDemo').onclick=()=>{shown=!shown;demo()}
-const past=[],future=[]
+let past=[],future=[]
 let comparing=false
 // Blob workers keep the workspace usable from file:// without a server.
 const workerURL=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}))
@@ -207,6 +207,58 @@ $('preview').onclick=()=>{comparing=false;view=false;page=0;render()}
 $('compare').onclick=()=>{resetExplore();comparing=true;view=false;page=0;render()}
 $('prev').onclick=()=>{page--;render()}
 $('next').onclick=()=>{page++;render()}
+let sheetSessions=[],sheetIndex=0
+const hasChanges=()=>steps.length||sheetSessions.some((s,i)=>i!==sheetIndex&&s?.steps.length)
+function chooseSheets(choices){
+ const dialog=$('sheetDialog'),boxes=[]
+ const count=()=>{
+  const n=boxes.filter(b=>b.checked).length
+  $('sheetAccept').disabled=!n
+  $('sheetAccept').textContent='Import selected ('+n+')'
+ }
+ $('sheetChoices').replaceChildren(...choices.map(sheet=>{
+  const card=document.createElement('div'),label=document.createElement('label')
+  const box=document.createElement('input')
+  box.type='checkbox';box.value=sheet.id;box.disabled=!sheet.usable
+  box.checked=sheet.usable&&!sheet.hidden&&!boxes.some(b=>b.checked)
+  box.onchange=count;boxes.push(box)
+  label.append(box,' '+sheet.name+(sheet.hidden?' · Hidden':'')+(sheet.usable?' · '+sheet.rows+' rows × '+sheet.width:' · No data rows'))
+  card.append(label)
+  if(sheet.usable){
+   const details=document.createElement('details'),summary=document.createElement('summary'),grid=document.createElement('div')
+   summary.textContent='Preview'
+   const t=document.createElement('table')
+   for(const row of sheet.preview){
+    const tr=t.insertRow()
+    for(const value of row)tr.insertCell().textContent=value
+   }
+   grid.append(t);details.append(summary,grid);card.append(details)
+  }
+  return card
+ }))
+ count()
+ return new Promise(resolve=>{
+  dialog.returnValue='cancel'
+  dialog.onclose=()=>resolve(dialog.returnValue==='ok'?boxes.filter(b=>b.checked).map(b=>+b.value):[])
+  $('sheetAccept').onclick=()=>dialog.close('ok')
+  $('sheetCancel').onclick=()=>dialog.close('cancel')
+  dialog.showModal()
+ })
+}
+$('sheetSelect').onchange=()=>task('Opening worksheet…',async()=>{
+ const index=$('sheetSelect').selectedIndex
+ const next=await request({action:'switchSheet',index})
+ sheetSessions[sheetIndex]={steps,past,future,selection}
+ sheetIndex=index
+ ;({steps,past,future,selection}=sheetSessions[index]||{steps:[],past:[],future:[],selection:[0]})
+ headers=next.headers;current=next;view=false;comparing=false;page=0
+ resetExplore()
+ $('operation').selectedIndex=$('outputDate').selectedIndex=0
+ $('column').replaceChildren(...next.cols.map(c=>new Option(c.name)),new Option('Select column','',false,false))
+ $('column').lastChild.disabled=true
+ configure();syncColumns();showImportNotes(next.notes)
+ await draw()
+})
 function read(file,sample){
  if(!file&&!sample)return
  if(file&&!/\.(csv|xlsx)$/i.test(file.name)){$('statusMsg').textContent='Choose a CSV or XLSX file.';return}
@@ -214,10 +266,21 @@ function read(file,sample){
   const candidate=new Worker(workerURL)
   try{
    const canceled=new Promise((_,reject)=>{$('stopJob').onclick=()=>reject(Error('Import canceled.'))})
-   const next=await Promise.race([request({action:'open',file,sample},candidate),canceled])
-   if(steps.length&&!confirm('Replace this dataset and discard the current steps?'))return
+   let next=await Promise.race([request({action:'open',file,sample},candidate),canceled])
+   if(next.choices){
+    if(!next.choices.some(c=>c.usable))throw Error('No worksheets with data rows.')
+    $('job').hidden=true
+    const ids=await chooseSheets(next.choices)
+    if(!ids.length)return
+    $('job').hidden=false
+    next=await Promise.race([request({action:'selectSheets',ids},candidate),canceled])
+   }
+   if(hasChanges()&&!confirm('Replace this dataset and discard the current steps?'))return
    engine?.terminate()
    engine=candidate
+   sheetSessions=[];sheetIndex=0
+   $('sheetBar').hidden=!next.sheetNames
+   $('sheetSelect').replaceChildren(...(next.sheetNames||[]).map(name=>new Option(name)))
    headers=next.headers
    $('operation').selectedIndex=$('outputDate').selectedIndex=0
    current=null;selection=[0];configure();resetExplore()
@@ -251,7 +314,8 @@ function showImportNotes(notes){
 $('importLog').onclick=()=>download('importLog')
 function download(action){
  return task('Preparing export…',async()=>{
-  const name=$('filename').textContent.split('.').slice(0,-1).join('.')+(action==='importLog'?'_ImportNotes.csv':'_Cleaned.'+(action==='csv'?'csv':'xlsx'))
+  const suffix=action!=='excel'&&!$('sheetBar').hidden?'_'+$('sheetSelect').value:''
+  const name=$('filename').textContent.split('.').slice(0,-1).join('.')+suffix+(action==='importLog'?'_ImportNotes.csv':'_Cleaned.'+(action==='csv'?'csv':'xlsx'))
   const data=await request({action})
   const a=document.createElement('a')
   a.href=URL.createObjectURL(data);a.download=name;a.click()
@@ -261,4 +325,4 @@ function download(action){
 }
 $('exportBtn').onclick=()=>download('excel')
 $('exportCSV').onclick=()=>download('csv')
-window.onbeforeunload=e=>{if(steps.length){e.preventDefault();e.returnValue=''}}
+window.onbeforeunload=e=>{if(hasChanges()){e.preventDefault();e.returnValue=''}}

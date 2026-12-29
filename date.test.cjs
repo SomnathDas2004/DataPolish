@@ -12,7 +12,7 @@ async function run(){
   const w=new Excel.Workbook(),sheet=w.addWorksheet('Orders')
   sheet.addRows([['Order','Ship'],[new Date('2025-01-31'),'29/02/2024'],['31-Jan-2025','2025-01-31T15:45:10Z'],[null,'01.31.2025']])
   await p.setInputFiles('#file',{name:'dates.xlsx',mimeType:'application/octet-stream',buffer:await w.xlsx.writeBuffer()})
-  const click=id=>p.click('#'+id)
+  const click=async id=>{await p.click('#'+id);await p.waitForSelector('#job',{state:'hidden'})}
   await click('pickColumns');await click('allColumns');await click('useColumns')
   await p.selectOption('#operation','date')
   await p.selectOption('#outputDate','DMY')
@@ -51,6 +51,7 @@ async function run(){
     assert.equal(book.worksheets[0].getCell('A7').value,'29/02/2023')
    }
    await p.click('.step button')
+   await p.waitForSelector('#job',{state:'hidden'})
   }
   assert.deepEqual(errors,[])
   console.log('Date Chrome tests passed')

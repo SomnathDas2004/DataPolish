@@ -1,0 +1,86 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs')
+const Excel=require('./vendor/exceljs.min.js')
+const engine=()=>new Function('ExcelJS','Papa','postMessage','onmessage',fs.readFileSync('cleaning.js','utf8')+'\n'+fs.readFileSync('worker.js','utf8')+'\nreturn handle')(Excel,require('./vendor/papaparse.min.js'),()=>{})
+async function fixture(){
+ const book=new Excel.Workbook()
+ book.addWorksheet('Empty')
+ book.addWorksheet('Sales').addRows([['City','ID'],[' rome ','001'],[' London ','002']])
+ book.addWorksheet('Archive',{state:'hidden'}).addRows([['Amount'],[{formula:'2+3',result:5}]])
+ book.addWorksheet('Products').addRows([['Item','Units','Price'],['ring','12','₹500']])
+ book.addWorksheet('Headers').addRow(['Code'])
+ book.addWorksheet('Secret',{state:'veryHidden'}).addRows([['Note'],['private']])
+ return Buffer.from(await book.xlsx.writeBuffer())
+}
+async function reopen(blob){
+ const book=new Excel.Workbook()
+ await book.xlsx.load(Buffer.isBuffer(blob)?blob:await blob.arrayBuffer())
+ return book.worksheets
+}
+test('Detect all sheets, preview, select only hidden sheet and export it visibly',async()=>{
+ const handle=engine(),bytes=await fixture()
+ const {choices}=await handle({action:'open',file:{name:'demo.xlsx',arrayBuffer:()=>bytes}})
+ assert.deepEqual(choices.map(s=>s.usable),[false,true,true,true,false,true])
+ assert.deepEqual(choices.map(s=>s.hidden),[false,false,true,false,false,true])
+ assert.deepEqual(choices[3].preview[1],['ring','12','₹500'])
+ const picked=await handle({action:'selectSheets',ids:[2]})
+ assert.deepEqual(picked.headers,['Amount'])
+ assert.equal(picked.notes.groups[0].count,1)
+ const sheets=await reopen(await handle({action:'excel'}))
+ assert.deepEqual(sheets.map(s=>s.name),['Archive'])
+ assert.equal(sheets[0].state,'visible')
+ assert.equal(sheets[0].getCell('A2').value,5)
+})
+test('Independent histories, CSV, hidden exclusion, multi-sheet typed export and cancellation',async()=>{
+ const browser=await require('playwright-core').chromium.launch({channel:'chrome',args:['--disable-gpu']})
+ try{
+  const p=await browser.newPage({viewport:{width:375,height:812},colorScheme:'dark'})
+  const errors=[]
+  p.on('pageerror',e=>errors.push(e.message))
+  const wait=()=>p.waitForSelector('#job',{state:'hidden'})
+  const click=async id=>{await p.click('#'+id);await wait()}
+  const open=async()=>{await p.setInputFiles('#file',{name:'demo.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await fixture()});await p.waitForSelector('#sheetDialog')}
+  const switchTo=async name=>{await p.selectOption('#sheetSelect',name);await wait()}
+  const download=async id=>{
+   const d=p.waitForEvent('download')
+   await click(id)
+   return fs.readFileSync(await (await d).path())
+  }
+  await p.goto(require('url').pathToFileURL(require('path').resolve('index.html')).href+'#workspace')
+  await open()
+  assert.equal(await p.locator('#sheetChoices :checked').count(),1)
+  assert.equal(await p.locator('#sheetChoices :disabled').count(),2)
+  await p.locator('#sheetChoices summary').first().click()
+  assert(await p.evaluate(()=>document.getElementById('sheetDialog').scrollWidth<=document.getElementById('sheetDialog').clientWidth))
+  await p.check('#sheetChoices input[value="3"]')
+  await click('sheetAccept')
+  await p.waitForSelector('#grid td')
+  await click('add')
+  assert.equal(await p.textContent('#grid td'),'rome')
+  await switchTo('Products')
+  assert(await p.isDisabled('#undo'))
+  await p.selectOption('#operation','upper')
+  await click('add')
+  await p.selectOption('#column','Units')
+  await p.selectOption('#operation','integer')
+  await click('add')
+  await click('undo')
+  await switchTo('Sales')
+  assert.equal(await p.locator('.step').count(),1)
+  await click('undo')
+  assert.equal(await p.textContent('#grid td'),' rome ')
+  await switchTo('Products')
+  await click('redo')
+  assert.equal(await p.locator('.step').count(),2)
+  assert.match((await download('exportCSV')).toString(),/RING,12,₹500/)
+  await switchTo('Sales')
+  await click('redo')
+  await open()
+  await click('sheetCancel')
+  const result=await reopen(await download('exportBtn'))
+  assert.deepEqual(result.map(s=>s.name),['Sales','Products'])
+  assert.deepEqual(result[0].getRow(2).values.slice(1),['rome','001'])
+  assert.deepEqual(result[1].getRow(2).values.slice(1),['RING',12,'₹500'])
+  assert.deepEqual(errors,[])
+ }finally{await browser.close()}
+})
+

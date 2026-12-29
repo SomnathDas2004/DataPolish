@@ -203,11 +203,32 @@ function excelHeaders(values,sheet,notes){
   return label
  })
 }
-async function parseExcel(f){
+let sourceBook,activeSheet=0,sheets=[]
+function inspectWorkbook(book){
+ return book.worksheets.map((sheet,id)=>{
+  let usable=false
+  const preview=[]
+  sheet.eachRow(row=>{
+   if(!usable&&row.number>1)row.eachCell(cell=>{
+    if(!usable&&(!cell.isMerged||cell.master===cell)&&!blank(excelCell(cell,importNotes())))usable=true
+   })
+   if(preview.length<4)preview.push(Array.from({length:Math.min(6,sheet.columnCount)},(_,j)=>display(excelCell(row.getCell(j+1),importNotes())).slice(0,80)))
+  })
+  return {name:sheet.name,id,hidden:sheet.state!=='visible'&&!!sheet.state,usable,preview,rows:Math.max(0,sheet.rowCount-1),width:sheet.columnCount}
+ })
+}
+async function parseExcel(f,choose=false){
  const book=new ExcelJS.Workbook()
  await book.xlsx.load(await f.arrayBuffer())
- if(book.worksheets.length!==1)throw Error('Please choose a single-sheet workbook.')
- const sheet=book.worksheets[0],width=sheet.columnCount,rows=[],notes=importNotes()
+ if(!book.worksheets.length)throw Error('No worksheets found.')
+ if(choose&&(book.worksheets.length>1||book.worksheets[0].state==='hidden'||book.worksheets[0].state==='veryHidden')){
+  sourceBook=book
+  return {choices:inspectWorkbook(book)}
+ }
+ return readSheet(book.worksheets[0])
+}
+function readSheet(sheet){
+ const width=sheet.columnCount,rows=[],notes=importNotes()
  sheet.eachRow({includeEmpty:true},row=>rows.push(Array.from({length:width},(_,i)=>excelCell(row.getCell(i+1),notes))))
  if(!rows.length||!width)throw Error('Empty sheet.')
  return [excelHeaders(rows.shift(),sheet,notes),rows,notes]
@@ -221,9 +242,13 @@ function sameExcelValue(value,cell){
  return (value??'')===(actual??'')
 }
 async function workbook(h,rows){
+ if(sheets.length)sheets[activeSheet].current=current
+ const tables=sheets.length?sheets.map(s=>({name:s.name,h:s.current.cols.map(c=>c.name),rows:s.current.rows})):[{name:'Cleaned Data',h,rows}]
+ const book=new ExcelJS.Workbook()
+ for(const [idx,{name,h,rows}] of tables.entries()){
  if(rows.length>1048575||h.length>16384)throw Error('Exceeds Excel sheet limits. Use CSV export.')
- let book=new ExcelJS.Workbook();let sheet=book.addWorksheet('Cleaned Data',{views:[{state:'frozen',ySplit:1}]})
- sheet.addTable({name:'CleanedData',ref:'A1',columns:h.map(name=>({name,filterButton:true})),rows:rows.map(row=>row.map(v=>v instanceof Number?+v:v)),style:{theme:'TableStyleMedium4',showRowStripes:true}})
+ const sheet=book.addWorksheet(name,{views:[{state:'frozen',ySplit:1}]})
+ sheet.addTable({name:'CleanedData_'+(idx+1),ref:'A1',columns:h.map(name=>({name,filterButton:true})),rows:rows.map(row=>row.map(v=>v instanceof Number?+v:v)),style:{theme:'TableStyleMedium4',showRowStripes:true}})
  sheet.eachRow(row=>row.eachCell(cell=>{
   const n=rows[cell.row-2]?.[cell.col-1]
   if(n instanceof Number){
@@ -236,14 +261,19 @@ async function workbook(h,rows){
   }
  }))
  sheet.columns.forEach((col,i)=>col.width=Math.min(60,Math.max(16,h[i].length+6,...rows.slice(0,200).map(r=>String(r[i]).length+3))))
+ }
  progress('Writing Excel…')
  const bytes=await book.xlsx.writeBuffer()
- book=null;sheet=null
+
  progress('Verifying Excel…')
  const check=new ExcelJS.Workbook()
  await check.xlsx.load(bytes)
- const s=check.worksheets[0]
+ if(check.worksheets.length!==tables.length)throw Error('Worksheet count mismatch.')
+ for(const [idx,{name,h,rows}] of tables.entries()){
+ const s=check.worksheets[idx]
+ if(s.name!==name)throw Error('Worksheet name mismatch.')
  if(s.rowCount!==rows.length+1||[h,...rows].some((r,i)=>r.some((v,j)=>!sameExcelValue(v,s.getCell(i+1,j+1)))))throw Error('Export verification failed. No file downloaded.')
+ }
  return bytes
 }
 
@@ -281,16 +311,41 @@ function csvValue(v){
  if(typeof v==='string'&&/^[\s]*[=+@-]|^[\t\r\n]/.test(text))return "'"+text
  return text
 }
+function activate(index){
+ const target=sheets[index]
+ if(!target)throw Error('Choose an available worksheet.')
+ activeSheet=index
+ ;({headers,raw,current,importRecords}=target)
+ clean=current.rows
+ pending=null
+ return {headers,cols:current.cols,details:current.details,notes:target.notes,sheetNames:sheets.map(s=>s.name)}
+}
 async function handle({action,file,sample,list,step,view,index,...opts}){
  switch(action){
  case 'open':{
-  const [h,rows,notes]=sample||await (/\.csv$/i.test(file.name)?parseCSV(file):parseExcel(file))
+  sheets=[];sourceBook=null
+  const input=sample||await (/\.csv$/i.test(file.name)?parseCSV(file):parseExcel(file,true))
+  if(input.choices)return input
+  const [h,rows,notes]=input
   headers=h.map(v=>String(v??'').trim())
   if(!rows.length||!headers.length||headers.includes('')||new Set(headers.map(x=>x.toLowerCase())).size!==headers.length||rows.some(r=>r.length!==headers.length))throw Error('Use unique headers and matching row lengths.')
   raw=rows;current=pipeline(headers,raw,[]);clean=raw
   importRecords=notes?.issues||[]
   return {headers,cols:current.cols,details:[],notes:notes?.summary()}
  }
+ case 'selectSheets':{
+  const chosen=sourceBook.worksheets.filter((_,i)=>opts.ids.includes(i))
+  sheets=chosen.map(sheet=>{
+   const [headers,raw,notes]=readSheet(sheet)
+   if(!raw.length)throw Error('Empty worksheet.')
+   return {name:sheet.name,headers,raw,current:pipeline(headers,raw,[]),notes:notes.summary(),importRecords:notes.issues}
+  })
+  sourceBook=null
+  return activate(0)
+ }
+ case 'switchSheet':
+  sheets[activeSheet].current=current
+  return activate(index)
  case 'importLog':{
   const fields=[['Excel cell','Import note','Original formula, reference, link or detail'],...importRecords]
   return new Blob(['\uFEFF',Papa.unparse(fields.map(row=>row.map(csvValue)))],{type:'text/csv;charset=utf-8'})
