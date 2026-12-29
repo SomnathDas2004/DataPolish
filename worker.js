@@ -94,9 +94,13 @@ function ambiguity(step){
 async function parseCSV(file){
  const rows=[]
  let buffer='',delimiter='',offset=0
- const reader=file.stream().pipeThrough(new TextDecoderStream()).getReader()
+ const reader=file.stream().pipeThrough(new TextDecoderStream('utf-8',{fatal:true})).getReader()
  while(true){
-  const {done,value}=await reader.read()
+  const {done,value}=await reader.read().catch(error=>{
+   if(error instanceof TypeError)throw Error('Unable to decode CSV. Save as UTF-8 CSV and retry.')
+   throw error
+  })
+  if(value?.includes('\0'))throw Error('Unexpected binary data. Choose a UTF-8 CSV file.')
   if(!done){buffer+=value;offset+=value.length}
   if(!delimiter){
    const match=buffer.match(/\r\n|\n|\r/)
@@ -386,7 +390,9 @@ async function handle({action,file,sample,list,step,view,index,...opts}){
  case 'csv':{
   const parts=['\uFEFF',Papa.unparse([current.cols.map(c=>c.name)],{escapeFormulae:true})]
   for(let i=0;i<clean.length;i+=5000){
-   parts.push(new Blob(['\r\n',Papa.unparse(clean.slice(i,i+5000).map(r=>r.map(csvValue)),{escapeFormulae:false})]))
+   // An empty final field alone looks like a line terminator without quotes.
+   const quotes=current.cols.length===1?v=>v==='':false
+   parts.push(new Blob(['\r\n',Papa.unparse(clean.slice(i,i+5000).map(r=>r.map(csvValue)),{escapeFormulae:false,quotes})]))
    if(i%50000===0)progress('Writing CSV · '+i.toLocaleString()+' rows')
   }
   return new Blob(parts,{type:'text/csv;charset=utf-8'})

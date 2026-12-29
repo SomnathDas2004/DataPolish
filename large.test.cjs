@@ -53,6 +53,7 @@ async function run(){
   if(kind==='csv'){
    const rows=require('./vendor/papaparse.min.js').parse(fs.readFileSync(path,'utf8'),{delimiter:','}).data
    assert.equal(rows.length,n+1)
+   assert.deepEqual(rows[0],h)
    for(let i=0;i<n;i++){
     const expected=row(i).map(String); expected[1]='kolkata'
     assert.deepEqual(rows[i+1],expected)
@@ -62,6 +63,11 @@ async function run(){
    await book.xlsx.load(fs.readFileSync(path))
    assert.equal(book.worksheets[0].rowCount,n+1)
    assert.equal(book.worksheets[0].getCell('B'+(n+1)).value,'kolkata')
+   assert.deepEqual(book.worksheets[0].getRow(1).values.slice(1),h)
+   for(let i=0;i<n;i++){
+    const expected=row(i);expected[1]='kolkata'
+    assert.deepEqual(book.worksheets[0].getRow(i+2).values.slice(1),expected)
+   }
   }
   console.log('verified',n)
  }
