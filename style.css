@@ -150,3 +150,6 @@ button[aria-pressed=true]{background:var(--accent);color:var(--inv)}
 #profiles p{margin:6px 0}
 #autoDialog summary{cursor:pointer;margin-top:10px;font-weight:600}
 #autoDialog{max-height:90dvh;overflow:auto}
+#importNotes{margin:8px 0;overflow-wrap:anywhere;font-size:14px}
+#importNotes summary{cursor:pointer;font-weight:600;padding:6px 0}
+#importGroups{max-height:25vh;overflow:auto;padding-left:20px}

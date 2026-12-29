@@ -222,6 +222,7 @@ function read(file,sample){
    $('operation').selectedIndex=$('outputDate').selectedIndex=0
    current=null;selection=[0];configure();resetExplore()
    $('filename').textContent=file?.name||'Customers.xlsx'
+   showImportNotes(next.notes)
    $('empty').hidden=true;$('loaded').hidden=false
    location.hash='workspace'
    await accept(next,[],'import')
@@ -233,9 +234,24 @@ $('browse').onclick=$('replace').onclick=()=>$('file').click()
 $('file').onchange=e=>{read(e.target.files[0]);e.target.value=''}
 $('drop').ondragover=e=>e.preventDefault()
 $('drop').ondrop=e=>{e.preventDefault();read(e.dataTransfer.files[0])}
+function showImportNotes(notes){
+ const panel=$('importNotes')
+ panel.open=false
+ panel.hidden=!notes?.groups.length
+ $('importGroups').replaceChildren()
+ if(panel.hidden)return
+ $('importSummary').textContent='Excel import notes · '+notes.unresolved+' unresolved'
+ for(const {kind,count,examples} of notes.groups){
+  const li=document.createElement('li')
+  li.textContent=kind+' · '+count+' ('+examples.join(', ')+(count>examples.length?', …':'')+')'
+  $('importGroups').append(li)
+ }
+ $('importLog').hidden=!notes.records
+}
+$('importLog').onclick=()=>download('importLog')
 function download(action){
  return task('Preparing export…',async()=>{
-  const name=$('filename').textContent.split('.').slice(0,-1).join('.')+'_Cleaned.'+(action==='csv'?'csv':'xlsx')
+  const name=$('filename').textContent.split('.').slice(0,-1).join('.')+(action==='importLog'?'_ImportNotes.csv':'_Cleaned.'+(action==='csv'?'csv':'xlsx'))
   const data=await request({action})
   const a=document.createElement('a')
   a.href=URL.createObjectURL(data);a.download=name;a.click()

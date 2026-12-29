@@ -35,6 +35,12 @@
 <div id="job" hidden role="status"><progress></progress> <span id="jobText"></span> <button id="stopJob">Cancel</button></div>
 <p id="statusMsg" role="status"></p>
 <section id="loaded" hidden><div class="bar"><strong id="filename"></strong><button id="replace">↑ Import</button><button id="exportCSV">CSV ↓</button><button id="exportBtn" class="btn">Export Excel ↓</button></div>
+<details id="importNotes" hidden>
+ <summary id="importSummary"></summary>
+ <small>Original Excel addresses · Cached results may be stale. Formulas are never recalculated. Merged values stay in the first cell. Links and rich text become plain text. Review flags remain in exported data.</small>
+ <ul id="importGroups"></ul>
+ <button id="importLog">Download import notes (CSV)</button>
+</details>
 <div class="bar"><div class="columnChoice"><select id="column" aria-label="Column"></select><button id="pickColumns" aria-haspopup="dialog">Select multiple</button><button id="clearSelection" hidden aria-label="Clear selected columns" title="Clear selected columns">×</button></div><select id="operation" aria-label="Cleaning method"></select>
 <input id="find" hidden placeholder="Find exact text" aria-label="Find text">
 <input id="arg" hidden aria-label="Value">
@@ -77,9 +83,10 @@
 </dialog>
 <div class="layout"><div class="scroll" id="grid"></div><aside id="panel"><h3>Applied steps <button id="closeSteps" aria-label="Close steps">×</button></h3><div id="steps"></div></aside></div>
 <div class="bar"><small id="count" aria-live="polite"></small><div class="views"><button id="original">Original</button><button id="preview">Preview</button><button id="compare">Compare</button></div><button id="prev">← Previous</button><button id="next">Next →</button></div></section></main>
-<main hidden id="docs"><div class="topics"><input type="search" id="searchDocs" aria-label="Search documentation" placeholder="Search documentation"><div id="topics"></div></div><article><h2>Getting started</h2><h3>1. Import a table</h3><p>Choose a UTF-8 CSV or a single-sheet XLSX file with unique column headers. Use plain values. Formulas and workbook styling are not imported.</p>
+<main hidden id="docs"><div class="topics"><input type="search" id="searchDocs" aria-label="Search documentation" placeholder="Search documentation"><div id="topics"></div></div><article><h2>Getting started</h2><h3>1. Import a table</h3><p>Choose a UTF-8 CSV or a single-sheet XLSX. The first row supplies column names. Use unique CSV headers. Missing or repeated Excel headers receive unique labels.</p>
+<h3>Excel import notes</h3><p>DataPolish reads stored results without executing formulas. Check their freshness in Excel. Unusable values are marked [Review …] with the source address. Merged continuation cells remain blank. Rich text and link labels become plain text. Download the import notes for formula references, link destinations and issues. Treat this log as private. Keep your original file for formulas, formatting and merges.</p>
 <h3>2. Add a step</h3><p>Select a column and a method, then choose Add step. All steps run in order on the cleaned preview. Trim whitespace removes outer spaces. Title case capitalizes each word. Remove duplicate rows checks all columns and defaults to keeping the first copy.</p>
-<h3>Fill missing values</h3><p>For ages 24, blank and 30, the median is 27. Select Age and Fill missing with median to replace blanks. Literal text such as NULL stays unchanged.</p>
+<h3>Fill missing values</h3><p>For ages 24, blank and 30, the median is 27. Select Age and Fill with median to replace blanks. To include a marker like NULL or N/A, enter it in the optional field. Use commas or semicolons for multiple markers. Matching ignores case and surrounding spaces.<strong class="example">24 &nbsp; <mark>Blank</mark> &nbsp; 30　 →　 24 &nbsp; <b>27</b> &nbsp; 30</strong></p>
 <h3>Blank cells and custom fills</h3><p>Auto detect recognizes ordinary decimals, zero and YYYY-MM-DD dates. Codes like 007 stay text. Choose Text to preserve a literal value. Mean uses the arithmetic average. Mode uses the most frequent value, breaking ties by first appearance.</p>
 <h3>Forward and backward fill</h3><p>Forward fill copies the last available value down each selected column. Backward fill copies the next available value up from below. Blanks without a source stay blank. Check row order first.</p>
 <h3>Removing blanks</h3><p>Completely blank rows contain only empty cells or whitespace across the entire table. Remove rows with blanks drops rows with a gap in any selected column. Remove empty columns drops only fully blank selected columns. Use Select all to check every column.</p>

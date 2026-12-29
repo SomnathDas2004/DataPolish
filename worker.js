@@ -1,5 +1,5 @@
 // Runs in a dedicated worker. Only page-sized results cross the UI boundary.
-let raw,headers,current,clean,pending
+let importRecords=[],raw,headers,current,clean,pending
 const progress=message=>postMessage({message})
 const keyFor=exactKey
 const cache=new WeakMap()
@@ -118,27 +118,102 @@ async function parseCSV(file){
  }
  return [rows.shift()||[],rows]
 }
+// Read stored values only. Never evaluate a formula or dereference a hyperlink.
+function excelScalar(cell,v){
+ if(v instanceof Date){
+  if(!Number.isFinite(+v))throw Error('Invalid date')
+  if(/h+:mm/i.test(cell.numFmt))dateTimes.add(v)
+  return v
+ }
+ if(typeof v==='number'){
+  if(!Number.isFinite(v))throw Error('Invalid number')
+  const fmt=cell.numFmt||''
+  if(/^0{2,}$/.test(fmt)&&Number.isSafeInteger(v)&&v>=0)return String(v).padStart(fmt.length,'0')
+  const symbol=fmt.match(currencyToken)?.[0]||''
+  if(symbol||fmt.includes('%'))return formatted(v,symbol,fmt.includes('%'))
+  return v
+ }
+ if(typeof v==='boolean'||typeof v==='string')return v
+ throw Error('Unsupported value')
+}
+function importNotes(){
+ const counts=new Map(),issues=[]
+ let unresolved=0
+ function note(address,kind,detail='',problem=false){
+  if(!counts.has(kind))counts.set(kind,{kind,count:0,examples:[]})
+  const entry=counts.get(kind)
+  entry.count++
+  if(entry.examples.length<4)entry.examples.push(address)
+  if(problem)unresolved++
+  if(problem||detail)issues.push([address,kind,detail])
+ }
+ return {note,issues,summary:()=>({unresolved,groups:[...counts.values()],records:issues.length})}
+}
+function excelCell(cell,notes){
+ const address=cell.address
+ const flag=(kind,detail='')=>{
+  notes.note(address,kind,detail,true)
+  return '[Review '+address+': '+kind+']'
+ }
+ try{
+  if(cell.isMerged&&cell.master!==cell){
+   notes.note(address,'Merged continuation',cell.master.address)
+   return null
+  }
+  let v=cell.value
+  if(cell.type===ExcelJS.ValueType.Formula){
+   // ExcelJS omits falsy results from the public value object.
+   const expression=v.formula||v.sharedFormula||''
+   v=cell.result
+   if(v==null||v==='')return flag('No usable formula cache',expression)
+   if(v?.error)return flag('Formula error '+v.error,expression)
+   let result
+   try{result=excelScalar(cell,v)}catch{return flag('Invalid formula cache',expression)}
+   notes.note(address,'Cached formula',expression)
+   return result
+  }
+  if(v==null)return null
+  if(v.error)return flag('Excel error '+v.error)
+  if(v.hyperlink!=null){
+   notes.note(address,'Link as text',String(v.hyperlink))
+   v=v.text==null||v.text===''?v.hyperlink:v.text
+  }
+  if(Array.isArray(v?.richText)){
+   if(!v.richText.every(run=>typeof run?.text==='string'))return flag('Invalid rich text')
+   notes.note(address,'Rich text flattened')
+   return v.richText.map(run=>run.text).join('')
+  }
+  if(typeof v==='object'&&!(v instanceof Date))return flag('Unsupported cell',JSON.stringify(v))
+  return excelScalar(cell,v)
+ }catch{return flag('Unreadable cell')}
+}
+function excelHeaders(values,sheet,notes){
+ const names=values.map(v=>display(v).trim())
+ const used=new Set(),reserved=new Set(names.map(s=>s.toLowerCase()))
+ return names.map((name,i)=>{
+  let label=name
+  if(!name||used.has(name.toLowerCase())){
+   const address=sheet.getCell(1,i+1).address
+   const base=name||'Column '+address.slice(0,-1)
+   label=base
+   for(let n=2;reserved.has(label.toLowerCase())||used.has(label.toLowerCase());n++)label=base+' ('+n+')'
+   notes.note(address,'Generated header',JSON.stringify({original:name,label}))
+  }
+  used.add(label.toLowerCase())
+  return label
+ })
+}
 async function parseExcel(f){
  const book=new ExcelJS.Workbook()
  await book.xlsx.load(await f.arrayBuffer())
  if(book.worksheets.length!==1)throw Error('Please choose a single-sheet workbook.')
- const sheet=book.worksheets[0],width=sheet.columnCount,rows=[]
- sheet.eachRow({includeEmpty:true},row=>rows.push(Array.from({length:width},(_,i)=>{
- const cell=row.getCell(i+1),v=cell.value
- if(cell.isMerged||v&&typeof v==='object'&&!(v instanceof Date))throw Error('Use plain values without formulas, links or merged cells.')
- if(typeof v==='number'&&cell.numFmt){
-  const fmt=cell.numFmt
-  if(/^0{2,}$/.test(fmt)&&Number.isSafeInteger(v)&&v>=0)return String(v).padStart(fmt.length,'0')
-  const symbol=fmt.match(currencyToken)?.[0]||''
-  if(symbol||fmt.includes('%'))return formatted(v,symbol,fmt.includes('%'))
- }
- if(v instanceof Date&&/h+:mm/i.test(cell.numFmt))dateTimes.add(v)
- return v
- })))
- if(!rows.length)throw Error('Empty sheet.')
- return [rows.shift(),rows]
-
+ const sheet=book.worksheets[0],width=sheet.columnCount,rows=[],notes=importNotes()
+ sheet.eachRow({includeEmpty:true},row=>rows.push(Array.from({length:width},(_,i)=>excelCell(row.getCell(i+1),notes))))
+ if(!rows.length||!width)throw Error('Empty sheet.')
+ return [excelHeaders(rows.shift(),sheet,notes),rows,notes]
 }
+
+
 function sameExcelValue(value,cell){
  const actual=cell.value
  if(value instanceof Date)return actual instanceof Date&&+value===+actual
@@ -209,11 +284,16 @@ function csvValue(v){
 async function handle({action,file,sample,list,step,view,index,...opts}){
  switch(action){
  case 'open':{
-  const [h,rows]=sample||await (/\.csv$/i.test(file.name)?parseCSV(file):parseExcel(file))
+  const [h,rows,notes]=sample||await (/\.csv$/i.test(file.name)?parseCSV(file):parseExcel(file))
   headers=h.map(v=>String(v??'').trim())
   if(!rows.length||!headers.length||headers.includes('')||new Set(headers.map(x=>x.toLowerCase())).size!==headers.length||rows.some(r=>r.length!==headers.length))throw Error('Use unique headers and matching row lengths.')
   raw=rows;current=pipeline(headers,raw,[]);clean=raw
-  return {headers,cols:current.cols,details:[]}
+  importRecords=notes?.issues||[]
+  return {headers,cols:current.cols,details:[],notes:notes?.summary()}
+ }
+ case 'importLog':{
+  const fields=[['Excel cell','Import note','Original formula, reference, link or detail'],...importRecords]
+  return new Blob(['\uFEFF',Papa.unparse(fields.map(row=>row.map(csvValue)))],{type:'text/csv;charset=utf-8'})
  }
  case 'suggest':return profile(current)
  case 'batch':{

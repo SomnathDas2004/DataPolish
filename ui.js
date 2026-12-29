@@ -180,7 +180,6 @@ $('searchDocs').oninput=()=>{
  })
  document.querySelector('#docs h2').textContent=topics.every(h=>h.hidden)?'No matching guides':'Getting started'
 }
-topics[2].nextElementSibling.innerHTML='For ages 24, blank and 30, the median is 27. Select Age and Fill with median to replace blanks. To include a marker like NULL or N/A, enter it in the optional field. Use commas or semicolons for multiple markers. Matching ignores case and surrounding spaces.<strong class="example">24 &nbsp; <mark>Blank</mark> &nbsp; 30　 →　 24 &nbsp; <b>27</b> &nbsp; 30</strong>'
 // Decorative dotted curves are confined to the landing page.
 const wave=document.createElementNS('http://www.w3.org/2000/svg','svg')
 wave.setAttribute('viewBox','0 0 1400 440')
