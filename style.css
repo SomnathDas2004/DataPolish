@@ -162,3 +162,23 @@ button[aria-pressed=true]{background:var(--accent);color:var(--inv)}
 #sheetChoices input{accent-color:var(--accent);width:16px;height:16px}
 #sheetBar{padding:10px 0}
 #sheetSelect{max-width:100%}
+
+#drawer{width:min(585px,95vw);max-height:90dvh;overflow:auto}
+#report{overflow-wrap:anywhere;min-width:0}
+.qualityReport{display:grid;gap:9px;margin:12px 0;grid-template-columns:minmax(0,1fr)}
+.qualityScore{padding:16px;border-radius:12px;background:color-mix(in srgb,var(--accent) 12%,var(--bg));display:grid;gap:4px}
+.qualityScore strong{font-size:30px;line-height:1.25}
+.qbar{display:grid;grid-template-columns: minmax(90px,1fr) minmax(30px,1.4fr) 72px;align-items:center;font-size:14px;gap:6px}
+.qbar strong{text-align:right}
+.qbar progress{width:100%;height:10px;accent-color:var(--accent)}
+.qualityReport details{border-bottom:1px solid var(--line);padding:8px 0}
+.qualityReport summary{cursor:pointer;font-weight:600}
+.qualityReport summary:focus-visible{outline:2px solid var(--accent)}
+.qualityReport small{display:block;margin:5px 0}
+.qualityReport .issueList{max-height:34vh;overflow:auto}
+.qualityReport .severity{display:inline-block;font-size:12px;padding:2px 6px;border-radius:5px;margin-right:6px;background:#bcebdc;color:#11372c}
+.qualityReport .Warning{background:#ffe5ac;color:#633e00}
+.qualityReport .Critical{background:#ffd4d4;color:#812127}
+#report .qualityReport button{margin:0;white-space:normal;height:auto;min-height:38px}
+#report .qualityReport h4{margin:8px 0 0}
+#report .qualityReport input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}

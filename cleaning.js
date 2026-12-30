@@ -104,6 +104,7 @@ function convertDates(state,step){
  const indexes=step.ids.map(id=>state.cols.findIndex(col=>col.id===id))
  ensure(indexes.length&&indexes.every(i=>i>=0),'Select an available column.')
  let invalid=0,removed=0,count=0,first=''
+ const skipped=[]
  const rows=[]
  state.rows.forEach((row,r)=>{
   let copy=row,drop=false
@@ -120,6 +121,7 @@ function convertDates(state,step){
    }
    catch(error){
     invalid++
+    skipped.push({source:sources.get(row)||row,id:state.cols[i].id,v:row[i],op:step.op})
     if(!first)first='Data row '+(r+1)+' · '+state.cols[i].name+' · '+display(row[i]).slice(0,40)
     if(step.invalid==='remove')drop=true
     if(step.invalid!=='blank')continue
@@ -139,7 +141,7 @@ function convertDates(state,step){
  ensure(rows.length,'This would remove every row. Choose Keep original instead.')
  const action=removed?removed+' rows removed':step.invalid==='blank'?'replaced with blanks':'kept unchanged'
  const warning=invalid?invalid+' invalid date(s) · '+action+' · '+first:''
- return {...state,rows,count:count+removed,warning,target:indexes.map(i=>state.cols[i].name).join(', ')}
+ return {...state,rows,skipped:(state.skipped||[]).concat(skipped),count:count+removed,warning,target:indexes.map(i=>state.cols[i].name).join(', ')}
 }
 function applyStep(state,step){
  state={...state,warning:''}
@@ -388,6 +390,7 @@ function convertNumbers(state,step){
  const indexes=step.ids.map(id=>state.cols.findIndex(c=>c.id===id))
  ensure(indexes.length&&indexes.every(i=>i>=0),'Choose available columns.')
  let count=0,invalid=0,first=''
+ const skipped=[]
  const rows=state.rows.map((row,r)=>{
   let copy=row
   for(const i of indexes){
@@ -401,13 +404,14 @@ function convertNumbers(state,step){
     count++
    }catch(error){
     invalid++
+    skipped.push({source:sources.get(row)||row,id:state.cols[i].id,v:row[i],op:step.op})
     first||='Row '+(r+1)+' · '+state.cols[i].name+' · '+error.message
    }
   }
   if(copy!==row)sources.set(copy,sources.get(row)||row)
   return copy
  })
- return {...state,rows,count,target:indexes.map(i=>state.cols[i].name).join(', '),
+ return {...state,rows,count,skipped:(state.skipped||[]).concat(skipped),target:indexes.map(i=>state.cols[i].name).join(', '),
   warning:invalid?invalid+' invalid or protected value(s) kept · '+first:''}
 }
 function isAmbiguous(s){

@@ -285,6 +285,11 @@ function pageData({view,page,review,comparing}){
  if(comparing)return differences(page)
  const full=view?raw:clean
  let rows=full,flags
+ if(review?.quality){
+  const data=qualityFor(review.rules)[view?'before':'after']
+  const group=data.groups.find(g=>g.key===review.quality)
+  rows=group?group.indices.map(i=>full[i]):[]
+ }
  if(review?.op){
   const scan=scanDuplicates(view?{rows:raw,cols:headers.map((name,id)=>({name,id}))}:current,review)
   flags={extra:scan.drop.size,conflicts:scan.conflicts.size,marks:[]}
@@ -354,7 +359,17 @@ async function handle({action,file,sample,list,step,view,index,...opts}){
   const fields=[['Excel cell','Import note','Original formula, reference, link or detail'],...importRecords]
   return new Blob(['\uFEFF',Papa.unparse(fields.map(row=>row.map(csvValue)))],{type:'text/csv;charset=utf-8'})
  }
- case 'suggest':return profile(current)
+ case 'suggest':{
+  const result=profile(current)
+  result.items=result.items.filter(item=>{
+   if(item.step.op==='duplicates'&&opts.rules?.allowRepeats)return false
+   const rule=opts.rules?.[item.step.ids[0]]
+   if(!rule||!['number','percent','date','datetime'].includes(item.step.op))return true
+   return ['date','datetime'].includes(item.step.op)?rule==='Date':rule==='Number'
+  })
+  for(const item of result.items)if(item.step.op==='custom'&&['Identifier','Phone','Text'].includes(opts.rules?.[item.step.ids[0]]))item.step.valueType='text'
+  return result
+ }
  case 'batch':{
   pending=null
   let state=current
@@ -384,6 +399,8 @@ async function handle({action,file,sample,list,step,view,index,...opts}){
  case 'discard':pending=null;return
  case 'commit':current=pending;clean=current.rows;pending=null;return
  case 'page':return pageData({...opts,view})
+ case 'quality':return qualityFor(opts.rules).public
+ case 'qualityFile':return qualityFile(opts,list)
  case 'summary':return [overview(raw,headers.length),overview(clean,current.cols.length)]
  case 'stats':return stats(view?raw:clean,index)
  case 'excel':return new Blob([await workbook(current.cols.map(c=>c.name),clean)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})
@@ -419,7 +436,7 @@ function profile(state){
  offer('duplicates',[],duplicatesOf(state.rows).count,'Remove exact duplicates','rows')
  for(const [i,{id,name}] of state.cols.entries()){
   let spaces=0,missing=0,markers=0,dates=0,times=0,ambiguous=0,numbers=0,percents=0,decimals=0,textNumbers=0,textDates=0,currency=0
-  let protect=identifier(name)
+  let protect=identifier(name)||/e[-_ ]?mail/i.test(name)
   let dot=false,comma=false,uncertain=false
   for(const row of state.rows){
    const v=row[i]

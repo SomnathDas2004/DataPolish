@@ -88,7 +88,7 @@ async function renderGrid(){
  const {rows,total,full,changes,diff,flags}=await request({action:'page',page,view,review,comparing})
  $('grid').classList.toggle('diff',comparing)
  $('viewNotice').hidden=!review
- $('reviewLabel').textContent=review==='missing'?'Rows with blanks':'Duplicate groups'
+ $('reviewLabel').textContent=review?.quality?'Quality review · '+review.quality.split('|')[1]:review==='missing'?'Rows with blanks':'Duplicate groups'
  const h=diff?['Original row','Column / action','Before','After']:view?headers:current.cols.map(c=>c.name)
  table('grid',h,rows)
  const tr=$('grid').firstChild.rows
@@ -173,8 +173,9 @@ async function accept(next,list,direction,adding=false){
   else if(direction==='redo'){future.pop();past.push(steps)}
   else {past.push(steps);future.length=0}
   if(direction==='edit'||direction==='import')comparing=false
-  if(review?.op)review=null
+  if(review?.op||review?.quality)review=null
   current=next;steps=list;view=false;page=0
+  $('insights').textContent='Insights'
   const placeholder=new Option('Select column','')
   placeholder.disabled=true
   $('column').replaceChildren(...next.cols.map(({name})=>new Option(name)),placeholder)
@@ -182,6 +183,7 @@ async function accept(next,list,direction,adding=false){
   if(adding)showSteps(true)
   await draw()
   if(adding)$('steps').scrollTop=$('steps').scrollHeight
+  if(direction!=='import'&&qualityEnabled)await updateQualityBadge()
   $('statusMsg').textContent=''
 }
 $('add').onclick=()=>{
@@ -207,7 +209,11 @@ $('preview').onclick=()=>{comparing=false;view=false;page=0;render()}
 $('compare').onclick=()=>{resetExplore();comparing=true;view=false;page=0;render()}
 $('prev').onclick=()=>{page--;render()}
 $('next').onclick=()=>{page++;render()}
-let sheetSessions=[],sheetIndex=0
+let sheetSessions=[],sheetIndex=0,qualityEnabled=false
+async function updateQualityBadge(){
+ const q=await request({action:'quality',rules:qualityRules})
+ $('insights').textContent='Insights · '+(q.summary.cleaned??'—')
+}
 const hasChanges=()=>steps.length||sheetSessions.some((s,i)=>i!==sheetIndex&&s?.steps.length)
 function chooseSheets(choices){
  const dialog=$('sheetDialog'),boxes=[]
@@ -248,7 +254,10 @@ function chooseSheets(choices){
 $('sheetSelect').onchange=()=>task('Opening worksheet…',async()=>{
  const index=$('sheetSelect').selectedIndex
  const next=await request({action:'switchSheet',index})
- sheetSessions[sheetIndex]={steps,past,future,selection}
+ sheetSessions[sheetIndex]={steps,past,future,selection,qualityRules,qualityEnabled}
+ qualityRules=sheetSessions[index]?.qualityRules||{}
+ qualityEnabled=!!sheetSessions[index]?.qualityEnabled
+ $('insights').textContent='Insights'
  sheetIndex=index
  ;({steps,past,future,selection}=sheetSessions[index]||{steps:[],past:[],future:[],selection:[0]})
  headers=next.headers;current=next;view=false;comparing=false;page=0
@@ -258,6 +267,7 @@ $('sheetSelect').onchange=()=>task('Opening worksheet…',async()=>{
  $('column').lastChild.disabled=true
  configure();syncColumns();showImportNotes(next.notes)
  await draw()
+ if(qualityEnabled)await updateQualityBadge()
 })
 function read(file,sample){
  if(!file&&!sample)return
@@ -278,7 +288,7 @@ function read(file,sample){
    if(hasChanges()&&!confirm('Replace this dataset and discard the current steps?'))return
    engine?.terminate()
    engine=candidate
-   sheetSessions=[];sheetIndex=0
+   sheetSessions=[];sheetIndex=0;qualityRules={};qualityEnabled=false
    $('sheetBar').hidden=!next.sheetNames
    $('sheetSelect').replaceChildren(...(next.sheetNames||[]).map(name=>new Option(name)))
    headers=next.headers

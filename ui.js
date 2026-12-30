@@ -2,7 +2,7 @@ const toolsBar=$('add').parentElement
 const autoDialog=$('autoDialog')
 $('autoCancel').onclick=()=>autoDialog.close()
 $('autoClean').onclick=()=>task('Checking the full preview…',async()=>{
- const {items,profiles}=await request({action:'suggest'})
+ const {items,profiles}=await request({action:'suggest',rules:qualityRules})
  const report=$('profiles')
  report.replaceChildren()
  for(const {name,type,missing,markers,ambiguous,invalid,reviewNumbers} of profiles){
@@ -23,6 +23,8 @@ $('autoClean').onclick=()=>task('Checking the full preview…',async()=>{
   const text=document.createElement('div')
   const detail=document.createElement('small')
   detail.textContent=item.count.toLocaleString()+' '+(item.count===1?item.unit.slice(0,-1):item.unit)+(item.names.length?' · '+item.names.join(', '):'')
+  const reason={trim:'Outer whitespace detected',duplicates:'Whole rows match. Confirm repeats are not intentional',emptyRows:'No populated fields',emptyCols:'No populated values',custom:'Blank cells need a value supplied by you',normalize:'Possible missing codes. Confirm they are not valid labels',date:'Unambiguous parseable dates',datetime:'Recognized timestamps',number:'Numeric text matches a supported format',percent:'Percentage notation detected'}
+  detail.textContent+=' · '+(reason[item.step.op]||'Review before applying')
   text.append(item.label,detail)
   label.append(check,text)
   row.append(label)
