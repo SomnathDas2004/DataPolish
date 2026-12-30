@@ -15,8 +15,14 @@ function theme(dark){
  document.body.classList.toggle('dark',dark)
  $('theme').textContent=dark?'☀':'☾'
 }
-theme(localStorage.theme?localStorage.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches)
-$('theme').onclick=()=>{theme(!document.body.classList.contains('dark'));localStorage.theme=document.body.classList.contains('dark')?'dark':'light'}
+let savedTheme
+try{savedTheme=localStorage.getItem('theme')}catch{} // Optional in storage-restricted browsers.
+theme(savedTheme?savedTheme==='dark':matchMedia('(prefers-color-scheme: dark)').matches)
+$('theme').onclick=()=>{
+ const dark=!document.body.classList.contains('dark')
+ theme(dark)
+ try{localStorage.setItem('theme',dark?'dark':'light')}catch{}
+}
 let current
 function table(id,h,rows,highlight=false){
  const t=document.createElement('table')

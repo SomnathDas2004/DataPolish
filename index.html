@@ -1,5 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Clean CSV and Excel files, check data quality and export results for free. No sign-up. Files are processed in your browser.">
 <title>DataPolish — Clean data. Clear decisions.</title>
 <link rel="icon" href="datapolish.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css"></head>
@@ -24,7 +26,7 @@
 <button id="theme" aria-label="Switch theme">☾</button><a class="btn" href="#workspace" id="openApp">Open workspace ↗</a></header>
 <main id="home">
 <h1>Clean data. <span>Clear decisions.</span></h1>
-<p>Clean Excel and CSV files, preview every change, and export a formatted table.</p>
+<p>Clean Excel and CSV files, check data quality and export for free. No sign-up required.</p>
 <div class="actions"><a href="#workspace" class="btn">Start cleaning →</a><button id="demo">▷ &nbsp; Try demo</button></div>
 <div class="wave"><article id="features">
 <div class="bar"><strong>▤ &nbsp; Customers.xlsx</strong><button id="resetDemo">↻ Reset demo</button></div>
@@ -34,7 +36,7 @@
 <section id="guide"><h2>How it works</h2><p>1. Import CSV or Excel &nbsp; → &nbsp; 2. Choose cleaning steps &nbsp; → &nbsp; 3. Review and export</p><a href="#docs">Read the guide →</a></section>
 </main>
 <main hidden id="workspace">
-<section id="empty"><h2>Import your dataset</h2><p>Your data stays in this browser tab.</p>
+<section id="empty"><h2>Import your dataset</h2><p>Your file stays in this tab. All tools and exports are free.</p>
 <article id="drop"><h2>⇧</h2><h3>Drag and drop your file here</h3><button class="btn" id="browse">Browse files</button><p>CSV or Excel (.xlsx) · First row as headers</p></article>
 <button id="sample">Try sample data →</button></section>
 <input id="file" type="file" accept=".csv,.xlsx" hidden>
@@ -110,5 +112,7 @@
 <h3>Understand quality scores</h3><p>Open Insights to scan every row in the active worksheet. After the first scan the score refreshes when you edit, undo or redo. Expand Dimensions to see what was assessed. Repeated individual labels are allowed. A high score cannot verify real-world facts. Removing rows or columns caps the displayed score at the original score.</p>
 <h3>Review quality flags</h3><p>Expand an issue and choose Inspect to see matching records. Critical means an explicit rule failed or an Excel value could not be recovered. Warnings need context. Informational notes do not lower the score. In Column details, change the validation rule for both the original and preview. Choose Text to turn off inferred format validation. Overrides last for the current worksheet session.</p>
 <h3>Download exception reports</h3><p>Use Report CSV or Report XLSX in Insights for the active worksheet. These files are separate from cleaned data. Data row 1 is the first record below the header. Rows refer to the original import, even after removals. Reports contain example values and cleaning settings. Keep them private.</p>
-<h3>3. Review and export</h3><p>Switch between Original and Preview. Remove a step with ×. Cleaning steps and Excel export use the full cleaned dataset, even if only a few rows are visible.</p><a class="btn" href="#workspace">Open workspace →</a></article></main>
+<h3>3. Review and export</h3><p>Switch between Original and Preview. Remove a step with ×. Cleaning steps and Excel export use the full cleaned dataset, even if only a few rows are visible.</p>
+<h3>Privacy and free access</h3><p>All tools are free, without registration or a time limit. DataPolish processes files in this tab and does not send your dataset to a server. The web host receives ordinary page requests. Only your theme preference is saved by the app when browser storage is available. Download your work before closing or refreshing. Keep downloaded files and reports private because they can include original values.</p>
+<a class="btn" href="#workspace">Open workspace →</a></article></main>
 <script src="worker-source.js"></script><script src="cleaning.js"></script><script src="app.js"></script><script src="ui.js"></script><script src="explore.js"></script></body></html>
