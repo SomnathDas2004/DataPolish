@@ -11,7 +11,7 @@ function safe(){
 }
 function snapshot(){
  git('status','--porcelain')
- const names=git('ls-files','-mo','--exclude-standard','-z').split('\0').filter(Boolean).sort()
+ const names=[git('diff','--name-only','-z'),git('ls-files','-o','--exclude-standard','-z')].join('\0').split('\0').filter(Boolean).sort()
  const hash=require('crypto').createHash('sha256')
  for(const f of names){
   if(!/^[a-z0-9_-]+(?:\.test)?\.(js|cjs|css|html|svg|md)$|^(package(-lock)?|vercel)\.json$/i.test(f)||/credent|secret|private|password|token/i.test(f))throw Error('Unreviewed file type or path')
@@ -19,7 +19,7 @@ function snapshot(){
   if(!fs.existsSync(f)){hash.update('deleted');continue}
   if(!fs.lstatSync(f).isFile())throw Error('Unexpected link')
   const body=fs.readFileSync(f,'utf8')
-  if(/-----BEGIN .*PRIVATE KEY|gh[pousr]_[a-zA-Z0-9]{30}|AKIA[A-Z0-9]{16}|(?:password|secret|api_?key|token)\s*[:=]\s*["'][^"']{12}/i.test(body))throw Error('Review possible secret')
+  if(/-{5}BEGIN .*PRIVATE KEY|gh[pousr]_[a-zA-Z0-9]{30}|AKIA[A-Z0-9]{16}|(?:password|secret|api_?key|token)\s*[:=]\s*["'][^"']{12}/i.test(body))throw Error('Review possible secret in '+f)
   hash.update('file'+body)
  }
  return {names,id:hash.digest('hex')}
@@ -31,7 +31,7 @@ function sync(){
  if(head!==git('rev-parse','origin/main'))throw Error('Remote differs. Review before sync.')
  if(!git('status','--porcelain'))return log('Synced '+head)
  const initial=snapshot()
- if(!initial.names.length)return
+ if(!initial.names.length)return log('Synced '+head)
  const pending=local('sync-pending')
  if(!fs.existsSync(pending)||fs.readFileSync(pending,'utf8')!==initial.id){
   fs.writeFileSync(pending,initial.id)
