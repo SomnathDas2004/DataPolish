@@ -2,7 +2,7 @@
   "private": true,
   "scripts": {
     "build": "node build.cjs",
-    "test": "node build-worker.cjs && node --test --test-concurrency=1 test.cjs auto.test.cjs cleaning.test.cjs date.test.cjs explore.test.cjs history.test.cjs missing.test.cjs multi.test.cjs large.test.cjs release.test.cjs quality.test.cjs sheets.test.cjs excel-import.test.cjs import-audit.test.cjs intelligence.test.cjs"
+    "test": "node build-worker.cjs && node --test --test-concurrency=1 test.cjs auto.test.cjs cleaning.test.cjs date.test.cjs explore.test.cjs history.test.cjs missing.test.cjs multi.test.cjs large.test.cjs release.test.cjs quality.test.cjs sheets.test.cjs excel-import.test.cjs import-audit.test.cjs intelligence.test.cjs score.test.cjs"
   },
   "devDependencies": {
     "playwright-core": "^1.66.1"

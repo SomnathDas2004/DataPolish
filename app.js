@@ -217,8 +217,8 @@ $('prev').onclick=()=>{page--;render()}
 $('next').onclick=()=>{page++;render()}
 let sheetSessions=[],sheetIndex=0,qualityEnabled=false
 async function updateQualityBadge(){
- const q=await request({action:'quality',rules:qualityRules})
- $('insights').textContent='Insights · '+(q.summary.cleaned??'—')
+ const q=await request({action:'qualitySummary',rules:qualityRules})
+ $('insights').textContent='Insights · '+(q.cleaned??'—')
 }
 const hasChanges=()=>steps.length||sheetSessions.some((s,i)=>i!==sheetIndex&&s?.steps.length)
 function chooseSheets(choices){
@@ -260,9 +260,8 @@ function chooseSheets(choices){
 $('sheetSelect').onchange=()=>task('Opening worksheet…',async()=>{
  const index=$('sheetSelect').selectedIndex
  const next=await request({action:'switchSheet',index})
- sheetSessions[sheetIndex]={steps,past,future,selection,qualityRules,qualityEnabled}
+ sheetSessions[sheetIndex]={steps,past,future,selection,qualityRules}
  qualityRules=sheetSessions[index]?.qualityRules||{}
- qualityEnabled=!!sheetSessions[index]?.qualityEnabled
  $('insights').textContent='Insights'
  sheetIndex=index
  ;({steps,past,future,selection}=sheetSessions[index]||{steps:[],past:[],future:[],selection:[0]})

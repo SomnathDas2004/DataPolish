@@ -399,6 +399,7 @@ async function handle({action,file,sample,list,step,view,index,...opts}){
  case 'discard':pending=null;return
  case 'commit':current=pending;clean=current.rows;pending=null;return
  case 'page':return pageData({...opts,view})
+ case 'qualitySummary':return qualityFor(opts.rules).public.summary
  case 'quality':return qualityFor(opts.rules).public
  case 'qualityFile':return qualityFile(opts,list)
  case 'summary':return [overview(raw,headers.length),overview(clean,current.cols.length)]

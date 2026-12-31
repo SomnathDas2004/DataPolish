@@ -38,7 +38,7 @@ Report CSV and Report XLSX produce separate, active-sheet reports with compariso
 
 Available dimensions each receive 100 divided by the number available, normally 25%. With no evidence the score is N/A. Structural quality cannot verify factual truth. An explicit rule overrides the original inference for both snapshots. An individual column's valid count is unavailable without a format rule. Outlier flags use 1.5 IQR fences with at least eight observations and do not lower validity. Mixed numerical units and uncertain scales suppress numerical summaries.
 
-The comparison uses stable original rows and column IDs. Newly introduced, resolved, retained and removed flags are distinguished. Changes count surviving cells and rows separately from deletions. For any removal, the cleaned score cannot exceed the original score. The uncapped score remains visible for transparency. This conservative safeguard can mask real improvements made alongside deletion. Percentage points compare displayed scores.
+The comparison uses stable original rows and column IDs. Newly introduced, resolved, retained and removed flags are distinguished. Changes count surviving cells and rows separately from deletions. Available dimensions have equal weight. Empty rows, empty columns and redundant exact records may improve quality. For other losses, use the lower of the preview and a comparison restoring lost source values while keeping surviving edits. Row and column retention use original counts. A repeat is redundant only if a full identical original survives and repeats are not allowed. Disappearing flags on unchanged cells are reported separately. Percentage points compare displayed scores.
 
 ## 6. Interface
 

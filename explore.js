@@ -60,7 +60,7 @@ async function showReport(selectedId){
 
 
 let qualityRules={}
-const qualityLabels={unresolved:"Unresolved conversion cells",detected:'Original issue flags',resolved:'Resolved on retained data',discarded:'Excluded by deletion',added:'New flags',remaining:'Remaining flags',changedRows:'Rows edited',changedCells:'Cells edited',removedRows:'Rows removed',removedColumns:'Columns removed'}
+const qualityLabels={unresolved:"Unresolved conversion cells",detected:'Original issue flags',resolved:'Resolved on retained data',discarded:'Flags removed by deletion or clearing',reclassified:'Flags changed on unedited cells',clearedCells:'Values cleared or masked',rowRetention:'Rows retained (%)',columnRetention:'Columns retained (%)',added:'New flags',remaining:'Remaining flags',changedRows:'Rows edited',changedCells:'Cells edited',removedRows:'Rows removed',removedColumns:'Columns removed'}
 const scoreText=n=>n==null?'N/A':n+'%'
 function element(tag,text,cls){
  const el=document.createElement(tag)
@@ -86,7 +86,7 @@ function showQuality(box,q){
  const header=element('div',null,'qualityScore')
  header.append(element('small','QUALITY · '+after.n.toLocaleString()+' records'),element('strong',s.cleaned==null?'N/A':s.cleaned+' / 100'),element('span',s.delta==null?'No comparison':(s.delta>0?'+':'')+s.delta+' percentage points'))
  area.append(header,qualityBar('Original',s.original),qualityBar('Cleaned',s.cleaned))
- if(s.removedRows||s.removedColumns)area.append(element('p','Deletion safeguard active. Retained data alone scores '+scoreText(after.score)+'. Deletion cannot earn improvement.'))
+ if(s.cleaned!==s.previewScore)area.append(element('p','Preview alone scores '+scoreText(s.previewScore)+'. Current score and dimensions include restored losses for comparison. Your export is unchanged.'))
  const method=disclosure('Dimensions & scoring method')
  const weight=100/after.dimensions.filter(x=>x!=null).length
  ;['Completeness','Uniqueness','Consistency','Validity'].forEach((name,i)=>{
@@ -94,7 +94,7 @@ function showQuality(box,q){
   method.append(qualityBar(name,v),element('small','Original '+scoreText(before.dimensions[i])+' · Current weight '+(v==null?'0':weight.toFixed(2))+'%'))
  })
  method.append(element('p','Each available check has equal weight. Completeness counts nonblank cells. Possible missing markers are flagged separately. Uniqueness counts distinct whole rows, with at least two records. Repeated individual values are allowed. Consistency counts nonblank cells without whitespace, spelling or mixed-format flags. Validity counts passing format checks among assessed cells, excluding blanks and possible markers. Unresolved imports fail validation.'))
- method.append(element('p','Scores measure structure, not factual accuracy. Rules are inferred from the original data or selected below. Format and spelling checks are heuristics. Missing dimensions are excluded. Small samples can be misleading.'))
+ method.append(element('p','Available dimensions have equal weight. Empty rows, empty columns and redundant exact records may improve quality. For other losses, use the lower of the preview and a comparison restoring lost source values while keeping surviving edits. Scores measure structure, not factual accuracy. Rules are inferred from the original data or selected below. Format and spelling checks are heuristics. Missing dimensions are excluded. Small samples can be misleading.'))
  const allowed=element('label'),toggle=element('input')
  toggle.type='checkbox'
  toggle.checked=!!qualityRules.allowRepeats
@@ -107,7 +107,7 @@ function showQuality(box,q){
  method.append(allowed)
  area.append(method)
  const compare=disclosure('Changes · '+s.remaining+' remaining issue flag'+(s.remaining===1?'':'s'))
- for(const [key,label] of Object.entries(qualityLabels))compare.append(element('div',label+' · '+s[key]))
+ for(const [key,label] of Object.entries(qualityLabels))compare.append(element('div',label+' · '+(s[key]??'N/A')))
  compare.append(element('p','One row can have several flags. Edited cells exclude deleted rows and columns. Source row numbers start at 1 after the header.'))
  const skipped=current.details.filter((d,i)=>['date','datetime','number','integer','percent'].includes(steps[i].op)&&d.warning)
  compare.append(element('strong','Conversion warnings · '+skipped.length+' steps'))

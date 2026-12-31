@@ -29,7 +29,7 @@ function inspectValue(value,rule){
 function scanQuality(state,positions,rules={},baseline=[]){
  const {rows,cols}=state,n=rows.length
  const {profiles}=profile(state)
- const refs=rows.map(row=>positions.get(sources.get(row)||row))
+ const refs=state.refs||rows.map(row=>positions.get(sources.get(row)||row))
  const groups=new Map(),ids=new Set(),badFormat=new Set()
  const seen=new Set()
  let duplicates=0,blanks=0,checked=0,failed=0
@@ -157,32 +157,80 @@ function qualityFor(rules={}){
   const ref=positions.get(source),r=indexByRef.get(ref),i=current.cols.findIndex(c=>c.id===id)
   if(i>=0&&r!=null&&clean[r][i]===v)failures.set(id+'|'+ref,{ref,id,r,op,v})
  }
- const kept=new Set(after.refs),colIds=new Set(current.cols.map(c=>c.id))
+
  const removedRows=raw.length-clean.length,removedColumns=headers.length-current.cols.length
- let resolved=0,discarded=0,added=0,changedRows=0,changedCells=0
+ const indices=new Map(current.cols.map(({id},i)=>[id,i]))
+ const lostColumns=before.columns.filter(c=>!indices.has(c.id)&&c.blank<raw.length)
+ const protectedRows=new Set(),removedKeys=new Set(),cleared=new Set()
+ if(removedRows){
+  // Compare complete source rows, never just a business key or remaining columns.
+  const surviving=new Set()
+  if(!rules.allowRepeats&&before.duplicates)
+   for(const ref of after.refs)surviving.add(exactKey(raw[ref-1]))
+  raw.forEach((row,i)=>{
+   if(indexByRef.has(i+1)||row.every(blank))return
+   const k=exactKey(row)
+   if(surviving.has(k))removedKeys.add(k)
+   else protectedRows.add(i+1)
+  })
+ }
+ let resolved=0,discarded=0,added=0,changedRows=0,changedCells=0,reclassified=0
+ clean.forEach((row,r)=>{
+  const ref=after.refs[r],original=raw[ref-1]
+  if(row===original)return
+  let changed=false
+  current.cols.forEach(({id},i)=>{
+   const v=row[i],old=original[id]
+   if(v===old)return
+   changedCells++;changed=true
+   if(!blank(old)&&(blank(v)||marked(v,defaultMarkers)&&!marked(old,defaultMarkers)))cleared.add(id+'|'+ref)
+  })
+  if(changed)changedRows++
+ })
  for(const id of before.ids)if(!after.ids.has(id)){
-  const [col,,ref]=id.split('|')
-  if(!kept.has(+ref)||(+col>=0&&!colIds.has(+col))||(+col<0&&removedColumns))discarded++
+  const [col,kind,ref]=id.split('|'),r=indexByRef.get(+ref),i=indices.get(+col)
+  if(r==null||(+col>=0&&i==null)||cleared.has(col+'|'+ref)||
+    (kind==='Exact repeat'&&removedKeys.has(exactKey(raw[ref-1]))))discarded++
+  else if(+col>=0&&clean[r][i]===raw[ref-1][col])reclassified++
   else resolved++
  }
  for(const id of after.ids)if(!before.ids.has(id))added++
- clean.forEach((row,r)=>{
-  const original=raw[after.refs[r]-1]
-  if(row===original)return
-  let changed=false
-  current.cols.forEach(({id},i)=>{if(row[i]!==original[id]){changedCells++;changed=true}})
-  if(changed)changedRows++
- })
- const score=after.score==null?null:removedRows||removedColumns?Math.min(before.score,after.score):after.score
- const summary={unresolved:failures.size,original:before.score,cleaned:score,delta:score==null?null:rounded(score-before.score),detected:before.ids.size,resolved,discarded,added,remaining:after.ids.size,changedRows,changedCells,removedRows,removedColumns}
+
+ // Only pay for another scan when a destructive edit could mask problems.
+ let assessed=after
+ if(after.score!=null&&(protectedRows.size||lostColumns.length||cleared.size)){
+  let restored=before
+  if(changedCells||removedRows!==protectedRows.size||removedColumns!==lostColumns.length){
+   const cols=before.columns.filter(c=>indices.has(c.id)||c.blank<raw.length)
+   const rows=[],refs=[]
+   raw.forEach((source,k)=>{
+    const ref=k+1,r=indexByRef.get(ref)
+    if(r==null&&!protectedRows.has(ref))return
+    refs.push(ref)
+    rows.push(cols.map(({id})=>r==null||!indices.has(id)||cleared.has(id+'|'+ref)?source[id]:clean[r][indices.get(id)]))
+   })
+   restored=scanQuality({rows,cols,refs},positions,rules,before.columns)
+  }
+  if(restored.score!=null&&restored.score<after.score)assessed=restored
+ }
+ const score=assessed.score
+ const summary={unresolved:failures.size,original:before.score,cleaned:score,delta:score==null||before.score==null?null:rounded(score-before.score),
+  detected:before.ids.size,resolved,discarded,reclassified,added,remaining:after.ids.size,changedRows,changedCells,removedRows,removedColumns,
+  clearedCells:cleared.size,protectedRows:protectedRows.size,protectedColumns:lostColumns.length,previewScore:after.score,
+  rowRetention:rounded(ratio(clean.length,raw.length)),columnRetention:rounded(ratio(current.cols.length,headers.length))}
  const compact=({groups,columns,dimensions,n,checked,failed,score})=>({groups:groups.map(({indices,refs,...g})=>({...g,count:indices.length})),columns,dimensions,n,checked,failed,score})
- const result={key,before,after,failures,public:{summary,before:compact(before),after:compact(after)}}
+ const result={key,before,after,failures,public:{summary,before:compact(before),after:{...compact(after),score,dimensions:assessed.dimensions}}}
  qualityCache.set(current,result)
  return result
 }
 function reportRows(q,list,name){
  const rows=[['Worksheet',name],['Exact repeats allowed',JSON.parse(q.key).allowRepeats?'Yes':'No'],['Metric','Value'],...Object.entries(q.public.summary)]
  for(const [stage,data] of [['Original',q.before],['Preview',q.after]]){
+  if(stage==='Preview'&&q.public.summary.cleaned!==data.score){
+   rows.push(['Current score with restored losses',q.public.summary.cleaned],['Dimension','Score','Weight %'])
+   const dims=q.public.after.dimensions
+   dims.forEach((v,i)=>rows.push([metrics[i],v??'N/A',v==null?0:100/dims.filter(x=>x!=null).length]))
+  }
   rows.push([stage,'Rows',data.n,'Assessed validity cells',data.checked,'Failures',data.failed],['Dimension','Score','Weight %'])
   data.dimensions.forEach((v,i)=>rows.push([metrics[i],v??'N/A',v==null?0:100/data.dimensions.filter(x=>x!=null).length]))
   rows.push(['Column','Type','Rule','Total','Valid','Invalid','Blank','Possible markers','Distinct','Repeated','Unique %','Complete %','Format flags','Statistics','Frequent values','Recommendations'])
@@ -196,7 +244,7 @@ function reportRows(q,list,name){
  for(const {ref,id,v,op} of q.failures.values())rows.push([titles[op],headers[id],ref,display(v)])
  rows.push(['Operation','Columns','Changes','Skipped or unresolved','Settings'])
  current.details.forEach((d,i)=>rows.push([titles[list[i]?.op]||list[i]?.op||i+1,d.target,d.count,d.warning||'',JSON.stringify(list[i])]))
- rows.push(['Method','Equal weights for available dimensions. Deletions cap improvement at zero. No factual reference check.'])
+ rows.push(['Method','Available dimensions have equal weight. Empty rows, empty columns and redundant exact records may improve quality. For other losses, use the lower of the preview and a comparison restoring lost source values while keeping surviving edits. No factual reference check.'])
  return rows
 }
 async function qualityFile(opts,list){
