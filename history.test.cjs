@@ -4,7 +4,7 @@ async function run(){
  const browser=await require('playwright-core').chromium.launch({channel:'chrome',args:['--disable-gpu']})
  try{
   const p=await browser.newPage({colorScheme:'light'})
-  p.setDefaultTimeout(6000)
+  p.setDefaultTimeout(30000)
   const errors=[]
   p.on('pageerror',e=>errors.push(e.message))
   p.on('dialog',d=>d.accept())

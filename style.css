@@ -182,3 +182,9 @@ button[aria-pressed=true]{background:var(--accent);color:var(--inv)}
 #report .qualityReport button{margin:0;white-space:normal;height:auto;min-height:38px}
 #report .qualityReport h4{margin:8px 0 0}
 #report .qualityReport input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}
+
+#updateNotice:not([hidden]){position:fixed;bottom:12px;right:12px;z-index:20;display:flex;gap:8px;flex-wrap:wrap;align-items:center;max-width:calc(100vw - 24px);box-shadow:0 6px 24px #0002;font-size:14px}
+#updateWarning,#updateNotice{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:14px}
+#updateWarning{width:min(480px,92vw)}
+#updateWarning::backdrop{background:#0006}
+#updateWarning button{margin:3px}

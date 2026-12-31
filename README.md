@@ -36,6 +36,12 @@ The worker build combines local Papa Parse, ExcelJS and the cleaning, quality an
 
 ## Static hosting
 
+The stable production domain is https://datapolish.vercel.app. Vercel builds main into dist and creates branch previews. Built pages read same-origin version.json at load, on returning to the page and every five minutes while visible. Each tab can postpone independently. A reload clears the workspace. Export and verify downloads before accepting. Static GitHub Pages remains independent and does not poll for Vercel releases.
+
+On the owner's Windows machine the DataPolish-AutoSync scheduled task runs a reviewed copy of sync.cjs in .git every five minutes while signed in on AC power. Two stable observations on main trigger npm test and npm run build before a normal push. Save unfinished work on a feature branch. Only root source, tests, docs and approved configs sync. Keep private information out of all source files. Secret matching is heuristic. Review .git/sync.log and .git/sync-tests.log for blocked paths, failed tests, conflicts or connectivity errors. Never force push. Review script updates separately before installing them. Direct pushes outside this task bypass local tests.
+
+Use Vercel Deployments to inspect failed builds or restore a previous good production deployment. Pause sync before recovery, revert the offending commit on a review branch, rerun tests and promote the corrected build. Hobby is for personal non-commercial use and subject to plan limits.
+
 Run the complete test suite before publishing. Use a clean dist directory. The build rejects unexpected files to avoid publishing stale assets. Deploy only the generated dist contents when using a build-based host. vercel.json already selects the build command and output directory. For GitHub Pages serving the repository root, ensure the tested generated worker is committed. All site assets use relative paths so a project subdirectory works.
 
 Keep local data and credentials out of Git, including sample spreadsheets with private values. GitHub Pages may expose committed files outside the built site. Use a review branch for changes and merge to the publishing branch only after the release checks pass.

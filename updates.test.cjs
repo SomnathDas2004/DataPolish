@@ -1,0 +1,47 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http')
+const {chromium}=require('playwright-core')
+require('./build.cjs')
+const headers=require('./vercel.json').headers[0].headers
+let version='a'.repeat(40)
+const server=http.createServer((req,res)=>{
+ const f=req.url==='/'?'index.html':req.url.slice(1)
+ if(!fs.readdirSync('dist').includes(f)){res.writeHead(404);res.end();return}
+ for(const {key,value} of headers)res.setHeader(key,value)
+ res.setHeader('Content-Type',({'html':'text/html','js':'text/javascript','css':'text/css','json':'application/json','svg':'image/svg+xml'})[f.split('.').pop()]+'; charset=utf-8')
+ if(f==='version.json')return res.end(JSON.stringify({version}))
+ res.end(fs.readFileSync('dist/'+f))
+})
+require('node:test')('Updates respect active tabs, postponement, export, cancel, offline and consent',async()=>{
+ const browser=await chromium.launch({channel:'chrome',args:['--disable-gpu']})
+ try{
+  await new Promise(r=>server.listen(0,'127.0.0.1',r))
+  const url='http://127.0.0.1:'+server.address().port
+  const context=await browser.newContext({viewport:{width:375,height:812}})
+  const first=await context.newPage()
+  first.on('pageerror',console.error)
+  first.on('console',m=>console.log(m.text()))
+  first.on('requestfailed',r=>console.log(r.url(),r.failure()))
+  await first.goto(url)
+  await first.click('#updateLater')
+  const p=await context.newPage()
+  await p.goto(url+'#workspace')
+  await p.waitForSelector('#updateNotice')
+  assert.ok(await first.isHidden('#updateNotice'))
+  await p.setInputFiles('#file',{name:'city.csv',mimeType:'text/csv',buffer:Buffer.from('City\nParis\nRome')})
+  await p.waitForSelector('#grid td')
+  await p.click('#updateNow')
+  await p.click('#updateCancel')
+  await p.click('#updateNow')
+  const downloading=p.waitForEvent('download')
+  await p.click('#updateExport')
+  assert.ok(fs.statSync(await (await downloading).path()).size)
+  assert.equal(await p.locator('#grid td').first().textContent(),'Paris')
+  await context.setOffline(true)
+  assert.ok(await p.isVisible('#grid td'))
+  await context.setOffline(false)
+  await p.click('#updateNow')
+  version=require('./dist/version.json').version
+  await Promise.all([p.waitForEvent('load'),p.click('#updateReload')])
+  assert.ok(await p.isHidden('#updateNotice'))
+ }finally{await browser.close();server.close()}
+})

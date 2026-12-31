@@ -115,4 +115,13 @@
 <h3>3. Review and export</h3><p>Switch between Original and Preview. Remove a step with ×. Cleaning steps and Excel export use the full cleaned dataset, even if only a few rows are visible.</p>
 <h3>Privacy and free access</h3><p>All tools are free, without registration or a time limit. DataPolish processes files in this tab and does not send your dataset to a server. The web host receives ordinary page requests. Only your theme preference is saved by the app when browser storage is available. Download your work before closing or refreshing. Keep downloaded files and reports private because they can include original values.</p>
 <a class="btn" href="#workspace">Open workspace →</a></article></main>
+<aside id="updateNotice" role="status" hidden>
+<strong>A new version of DataPolish is available.</strong>
+<button id="updateLater">Later</button><button class="btn" id="updateNow">Update now</button>
+</aside>
+<dialog id="updateWarning" aria-labelledby="updateTitle">
+<h3 id="updateTitle">Save your work before updating</h3>
+<p>Reloading clears all open worksheets and cleaning history. Export your data first and check that the download finished.</p>
+<button id="updateCancel" autofocus>Cancel</button> <button class="btn" id="updateExport">Export first</button> <button id="updateReload">Update anyway</button>
+</dialog>
 <script src="worker-source.js"></script><script src="cleaning.js"></script><script src="app.js"></script><script src="ui.js"></script><script src="explore.js"></script></body></html>
